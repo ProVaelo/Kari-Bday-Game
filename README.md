@@ -72,6 +72,7 @@ npm run dev        # http://localhost:3000
 npm run typecheck
 npm run build      # static build in dist/
 npm run icons      # regenerate the PWA icons
+npm run shots      # regenerate the screenshots in artifacts/ (dev server must be up)
 ```
 
 Development-only scene jumps (useful while working on art):
@@ -82,6 +83,11 @@ Development-only scene jumps (useful while working on art):
 ```
 
 These are compiled out of production builds.
+
+`npm run shots` drives the running game in a headless browser and rewrites
+every image the top of this file embeds. It needs Playwright's browser once:
+`npx playwright install chromium` (on Linux, `--with-deps` as well for the
+system libraries Playwright expects).
 
 ## Tech
 

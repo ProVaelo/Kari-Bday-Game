@@ -1,0 +1,149 @@
+/**
+ * Regenerates every screenshot the README embeds.
+ *
+ *   npm run dev        # in one shell (http://localhost:3000)
+ *   npm run shots      # in another
+ *
+ * Writes straight into artifacts/: title, gameplay, herding, belma, finale
+ * and portrait. The in-game shots use a 412x839 CSS viewport at 2x, which is
+ * what the existing 824x1678 images were captured at.
+ *
+ * The game paints everything at runtime, so the captures are deterministic
+ * apart from animation phase: each shot waits a fixed time and the porch shot
+ * walks the intro dialogue until the panel closes rather than counting clicks.
+ */
+import { chromium, devices } from "playwright";
+import { mkdirSync } from "node:fs";
+
+const base = process.env.BASE_URL || "http://127.0.0.1:3000";
+const OUT = "artifacts";
+const PHONE = { width: 412, height: 839 };
+
+mkdirSync(OUT, { recursive: true });
+
+const reachable = await fetch(base)
+  .then((r) => r.ok)
+  .catch(() => false);
+if (!reachable) {
+  console.error(`No dev server at ${base}. Run "npm run dev" first, or set BASE_URL.`);
+  process.exit(1);
+}
+
+const browser = await chromium.launch();
+const errors = [];
+const ctx = await browser.newContext({
+  ...devices["Pixel 7"],
+  viewport: PHONE,
+  deviceScaleFactor: 2,
+});
+const page = await ctx.newPage();
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => {
+  if (m.type() === "error" && !m.text().includes("vibrate")) errors.push(m.text());
+});
+
+const shot = async (name) => {
+  await page.screenshot({ path: `${OUT}/${name}.png` });
+  console.log("wrote", `${OUT}/${name}.png`);
+};
+
+const hold = async (key, ms) => {
+  await page.keyboard.down(key);
+  await page.waitForTimeout(ms);
+  await page.keyboard.up(key);
+  await page.waitForTimeout(200);
+};
+
+/** True while the bottom dialogue panel is up (probes dark pixels over the bright path). */
+const dialogueOpen = () =>
+  page.evaluate(() => {
+    const c = document.getElementById("game");
+    const g = c.getContext("2d");
+    const r = c.getBoundingClientRect();
+    const lum = (x, y) => {
+      const sx = Math.round(((x - r.left) * c.width) / r.width);
+      const sy = Math.round(((y - r.top) * c.height) / r.height);
+      const d = g.getImageData(sx, sy, 1, 1).data;
+      return (d[0] + d[1] + d[2]) / 3;
+    };
+    return [
+      [200, 700],
+      [200, 736],
+      [280, 784],
+    ].every(([x, y]) => lum(x, y) < 110);
+  });
+
+// ---- title screen -------------------------------------------------------
+await page.goto(`${base}/?scene=title`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1600);
+await shot("title");
+
+// ---- porch at the start of a round --------------------------------------
+await page.goto(base, { waitUntil: "networkidle" });
+await page.waitForTimeout(1500);
+await page.mouse.click(PHONE.width / 2, PHONE.height * 0.72); // TAP TO BEGIN
+await page.waitForTimeout(700);
+for (let i = 0; i < 120 && (await dialogueOpen()); i++) {
+  await page.mouse.click(PHONE.width / 2, PHONE.height * 0.5); // advance the intro
+  await page.waitForTimeout(200);
+}
+await page.waitForTimeout(500);
+await shot("gameplay");
+
+// ---- barnyard: walk out to the paddock gate -----------------------------
+// Walking east stops against the paddock fence, so the framing does not
+// depend on exactly how long the key is held; the step down lines Kari up
+// with the gate, and the pause lets the camera settle before the shot.
+await page.goto(`${base}/?scene=hens`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1800);
+await hold("ArrowRight", 2600);
+await hold("ArrowDown", 600);
+await page.waitForTimeout(1000);
+await shot("herding");
+
+// ---- finale (blow out the candles) -------------------------------------
+await page.goto(`${base}/?scene=finale`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1500);
+await shot("finale");
+
+// ---- end card ----------------------------------------------------------
+await page.goto(`${base}/?scene=end`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1800);
+await shot("portrait");
+
+// ---- Belma sheet: drawn off the game's own canvas module ----------------
+const sheetCtx = await browser.newContext({
+  viewport: { width: 900, height: 520 },
+  deviceScaleFactor: 1,
+});
+const sheet = await sheetCtx.newPage();
+await sheet.goto(base, { waitUntil: "networkidle" });
+await sheet.evaluate(async () => {
+  const cast = await import("/src/cast.ts");
+  document.getElementById("stage").style.display = "none";
+  const c = document.createElement("canvas");
+  c.width = 900;
+  c.height = 520;
+  c.style.cssText = "position:fixed;left:0;top:0;width:900px;height:520px";
+  document.body.appendChild(c);
+  const ctx = c.getContext("2d");
+  const bg = ctx.createLinearGradient(0, 0, 0, 520);
+  bg.addColorStop(0, "#d9e4c3");
+  bg.addColorStop(1, "#b6cca0");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 900, 520);
+  const t = 0.7;
+  cast.drawDog(ctx, { x: 150, y: 430, t, facing: "left", scale: 4, panting: true });
+  cast.drawDog(ctx, { x: 420, y: 430, t, facing: "left", walking: true, phase: 1.1, scale: 4 });
+  cast.drawDog(ctx, { x: 690, y: 430, t, facing: "right", sitting: true, panting: true, scale: 4 });
+});
+await sheet.screenshot({ path: `${OUT}/belma.png` });
+console.log("wrote", `${OUT}/belma.png`);
+
+await browser.close();
+
+if (errors.length) {
+  console.error("page errors:", errors);
+  process.exit(1);
+}
+console.log("done");
