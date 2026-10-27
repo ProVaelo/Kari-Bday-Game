@@ -29,6 +29,7 @@ import {
   lerp,
   makeGrain,
   mulberry32,
+  rgba,
   rrect,
   star,
   text,
@@ -52,8 +53,11 @@ import {
 import {
   MOTION,
   Notifications,
+  TOK,
   TYPE,
+  chipWidth,
   drawCallButton,
+  drawChip,
   drawEdgeMarker,
   drawNote,
   drawRibbon,
@@ -71,6 +75,7 @@ import {
   drawAlbum,
   drawFlip,
   drawSpread,
+  spreadHeight,
   type AlbumLayout,
   type CardSpec,
 } from "./album";
@@ -411,6 +416,8 @@ export class Game {
   private notes = new Notifications();
   private ribbonBox: HudRect | null = null;
   private ribbonPulse = 0;
+  /** Where the title screen's prompt chip is drawn (also its tap target). */
+  private titlePrompt: HudRect | null = null;
   /** The album, and the card a fresh find flips in. */
   private albumOpen = false;
   private albumTab: 0 | 1 = 0;
@@ -874,8 +881,12 @@ export class Game {
     return { x: this.w / 2, y: this.h - 92 - this.inset.bottom, r: 56 };
   }
 
-  private replayBtn() {
-    return { x: this.w - 90 - this.inset.right, y: this.h - 46 - this.inset.bottom, r: 34 };
+  /** The end screen's one action: sized from its label, inset from the corner. */
+  private endBtnRect(): HudRect {
+    const s = this.hud;
+    const w = Math.max(168 * s, chipWidth(this.ctx, "Play again", s));
+    const h = 54 * s;
+    return { x: this.w - 20 * s - this.inset.right - w, y: this.h - 20 * s - this.inset.bottom - h, w, h };
   }
 
   private hit(x: number, y: number, b: { x: number; y: number; r: number }) {
@@ -917,7 +928,7 @@ export class Game {
       return;
     }
     if (this.mode === "end") {
-      if (this.hit(x, y, this.replayBtn())) this.restart();
+      if (this.hitRect(x, y, this.endBtnRect())) this.restart();
       return;
     }
     if (this.mode === "finale") {
@@ -3081,77 +3092,84 @@ export class Game {
     const feet = h * 0.845 - this.inset.bottom * 0.6;
     this.drawPartyPhoto(ctx, cx, feet, s, t);
 
-    // card
+    // ---- the card: an album page, measured, on the album's type scale ---
+    const sc = this.hud;
+    const rowH = TYPE.ui * sc * 1.5;
+    const padY = 16 * sc;
     const cardW = Math.min(w - 24, 430);
     const cardX = cx - cardW / 2;
-    ctx.save();
-    ctx.fillStyle = "rgba(30,20,26,0.72)";
-    rrect(ctx, cardX, 12 + iy, cardW, 176, 20);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(232,196,107,0.4)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36 + iy, 11, UI.gold, { align: "center", weight: 700 });
-    wordmark(ctx, cx, 92 + iy, "KARI!", "", clamp(w * 0.13, 34, 62));
     const mins = Math.floor(this.finishElapsed / 60);
     const secs = Math.floor(this.finishElapsed % 60);
     const round = `${mins}:${secs.toString().padStart(2, "0")}`;
-    text(
-      ctx,
-      `Gathered by ${this.clockLabelAt(this.finishClock)}  ·  ${round} round`,
-      cx,
-      122 + iy,
-      11,
-      "rgba(255,240,214,0.85)",
-      { align: "center", weight: 600 },
-    );
-    text(
-      ctx,
-      `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`,
-      cx,
-      140 + iy,
-      10,
-      "rgba(255,240,214,0.62)",
-      { align: "center", weight: 500 },
-    );
-    text(
-      ctx,
-      this.best > 0 ? `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}` : "",
-      cx,
-      158 + iy,
-      10,
-      "rgba(232,196,107,0.75)",
-      { align: "center", weight: 600 },
-    );
-    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175 + iy, 8.5, "rgba(255,240,214,0.45)", {
-      align: "center",
-      weight: 600,
-    });
-    ctx.restore();
-
-    // the whole crew, each one named, across the sky under the card
-    drawSpread(ctx, {
-      x: cx,
-      y: 206 + iy,
-      w: Math.min(w - 24, 430),
-      scale: s,
-      crew: this.crewCards(),
-      flock: this.flockCards(),
-      alpha: clamp((t - 0.5) / 0.7, 0, 1),
-    });
-
-    // replay button (bottom-right pill)
-    const rb = this.replayBtn();
+    const markSize = clamp(w * 0.13, 34, 62);
+    const rows: Array<{ str: string; color: string; weight: number }> = [
+      {
+        str: `Gathered by ${this.clockLabelAt(this.finishClock)}  ·  ${round} round`,
+        color: rgba(TOK.ink, 0.8),
+        weight: 600,
+      },
+      { str: `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`, color: rgba(TOK.ink, 0.62), weight: 600 },
+    ];
+    if (this.best > 0) {
+      rows.push({
+        str: `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}`,
+        color: "#8a6414",
+        weight: 700,
+      });
+    }
+    rows.push({ str: "November 2 · Maplewood Cottage", color: rgba(TOK.ink, 0.5), weight: 600 });
+    const cardH = padY * 2 + rowH + markSize * 1.05 + 8 * sc + rows.length * rowH;
+    const cardY = 12 + iy;
     ctx.save();
-    ctx.fillStyle = "rgba(37,25,20,0.8)";
-    rrect(ctx, rb.x - 66, rb.y - 22, 132, 44, 22);
+    ctx.fillStyle = "rgba(18,11,8,0.36)";
+    rrect(ctx, cardX + 2 * sc, cardY + 3 * sc, cardW, cardH, 22 * sc);
     ctx.fill();
-    ctx.strokeStyle = "rgba(255,224,168,0.55)";
-    ctx.lineWidth = 1.4;
+    ctx.fillStyle = rgba(TOK.parchment, 0.98);
+    rrect(ctx, cardX, cardY, cardW, cardH, 22 * sc);
+    ctx.fill();
+    ctx.strokeStyle = rgba(TOK.hearth, 0.5);
+    ctx.lineWidth = 1.6 * sc;
     ctx.stroke();
-    text(ctx, "PLAY AGAIN", rb.x, rb.y, 12, "#ffeecd", { align: "center", weight: 700 });
+    text(ctx, "HAPPY 41st BIRTHDAY", cx, cardY + padY + rowH * 0.5, TYPE.ui * sc, TOK.hearthDark, {
+      align: "center",
+      weight: 700,
+    });
+    wordmark(ctx, cx, cardY + padY + rowH + markSize * 0.78, "KARI!", "", markSize);
+    let ry = cardY + padY + rowH + markSize * 1.05 + 8 * sc + rowH * 0.5;
+    for (const r of rows) {
+      text(ctx, r.str, cx, ry, TYPE.ui * sc, r.color, { align: "center", weight: r.weight });
+      ry += rowH;
+    }
     ctx.restore();
 
+    // the whole crew, each one named — when there is room for it above the
+    // photo. On a short window the card and the photo matter more.
+    const spreadY = cardY + cardH + 14 * sc;
+    const spreadH = spreadHeight(cardW, sc, this.crewCards().length);
+    if (spreadY + spreadH <= feet - 150 * s) {
+      drawSpread(ctx, {
+        x: cx,
+        y: spreadY,
+        w: cardW,
+        scale: sc,
+        crew: this.crewCards(),
+        flock: this.flockCards(),
+        alpha: clamp((t - 0.5) / 0.7, 0, 1),
+      });
+    }
+
+    // the end screen's one action
+    const eb = this.endBtnRect();
+    drawChip(ctx, {
+      x: eb.x,
+      y: eb.y,
+      w: eb.w,
+      h: eb.h,
+      label: "Play again",
+      scale: sc,
+      tone: "hearth",
+      alpha: clamp((t - 0.9) / 0.5, 0, 1),
+    });
     this.drawScreenParticles(ctx);
   }
 
@@ -3918,40 +3936,58 @@ export class Game {
     const feet = h * 0.86 - this.inset.bottom;
     this.drawTitleCast(ctx, cx, feet, s, t);
 
-    // title type
-    const size = clamp(w * 0.135, 40, 96);
-    wordmark(ctx, cx, h * 0.185, "FORTY-ONE", "CANDLES", size);
-    text(ctx, "KARI'S BIRTHDAY ROUNDUP", cx, h * 0.3, clamp(w * 0.033, 11, 17), "#f2d9ab", {
+    // ---- the title block, measured, on the album's type scale -----------
+    // Each line is stacked from the one above it, and on a short window the
+    // wordmark gives way first, so the words never run into the cast.
+    const sc = this.hud;
+    const rowH = TYPE.ui * sc * 1.5;
+    const btnH = 54 * sc;
+    const label = "Tap to begin";
+    const btnW = chipWidth(ctx, label, sc);
+    const gap = 10 * sc;
+    const castTop = feet - 236 * s;
+    let markSize = clamp(Math.min(w * 0.115, h * 0.09), 26, 84);
+    const blockH = () => markSize * 1.92 + rowH * 2.92 + btnH;
+    let top = h * 0.1;
+    while (markSize > 26 && top + blockH() > castTop - gap) markSize -= 2;
+    if (top + blockH() > castTop - gap) top = Math.max(12 + this.inset.top, castTop - gap - blockH());
+    top = Math.max(top, 12 + this.inset.top);
+    this.titlePrompt = { x: cx - btnW / 2, y: top + markSize * 1.92 + rowH * 1.55, w: btnW, h: btnH };
+
+    wordmark(ctx, cx, top + markSize * 0.78, "FORTY-ONE", "CANDLES", markSize);
+    let ty = top + markSize * 1.92 + rowH * 0.55;
+    text(ctx, "KARI'S BIRTHDAY ROUNDUP", cx, ty, TYPE.ui * sc, "#f6e2b8", {
       align: "center",
       weight: 700,
-      stroke: "rgba(50,28,20,0.5)",
-      strokeWidth: 3,
+      stroke: "rgba(50,28,20,0.55)",
+      strokeWidth: 3.4 * sc,
     });
-    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, h * 0.33, clamp(w * 0.026, 9, 13), "rgba(255,236,204,0.68)", {
+    ty += rowH;
+    text(ctx, "November 2 · Maplewood Cottage", cx, ty, TYPE.ui * sc, "rgba(255,238,208,0.82)", {
       align: "center",
       weight: 600,
+      stroke: "rgba(50,28,20,0.45)",
+      strokeWidth: 3 * sc,
     });
-
-    // tap prompt
-    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
-    const pw = Math.min(230, w * 0.62);
-    ctx.save();
-    ctx.globalAlpha = 0.72 + pulse * 0.28;
-    ctx.fillStyle = "rgba(37,25,20,0.72)";
-    rrect(ctx, cx - pw / 2, h * 0.365, pw, 46, 23);
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,224,168,0.6)";
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    text(ctx, "TAP TO BEGIN", cx, h * 0.365 + 23, 13, "#ffeecd", { align: "center", weight: 700 });
-    ctx.restore();
-    text(ctx, "sound on for the full parade", cx, h * 0.365 + 58, 9.5, "rgba(255,240,214,0.78)", {
+    ty += rowH * 0.75;
+    const pulse = this.reduceMotion ? 1 : 0.86 + 0.14 * (0.5 + 0.5 * Math.sin(t * 2.6));
+    drawChip(ctx, {
+      x: this.titlePrompt.x,
+      y: this.titlePrompt.y,
+      w: btnW,
+      h: btnH,
+      label,
+      scale: sc,
+      tone: "parchment",
+      alpha: pulse,
+    });
+    ty += btnH + rowH * 0.62;
+    text(ctx, "sound on for the full parade", cx, ty, TYPE.ui * sc, "rgba(255,240,214,0.82)", {
       align: "center",
       weight: 500,
-      stroke: "rgba(58,34,28,0.55)",
-      strokeWidth: 2.5,
+      stroke: "rgba(58,34,28,0.5)",
+      strokeWidth: 3 * sc,
     });
-
     // drifting leaves
     if (this.sparks.length < 26 && Math.random() < 0.5) {
       this.sparks.push({
