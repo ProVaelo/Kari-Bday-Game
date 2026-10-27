@@ -2227,6 +2227,65 @@ function signBoard(ctx: Ctx, s: HangingSign) {
  * on their chains. `calm` drops to 0 when reduced motion is on; `wind` is the
  * 0..1 gust envelope, which widens the swing and adds a faster rattle.
  */
+/**
+ * Six o'clock: the porch lanterns come on. Drawn live rather than baked,
+ * because they are a state the round earns rather than part of the homestead.
+ */
+export function drawPorchLanterns(ctx: Ctx, t: number, motion: number) {
+  for (const [px, i] of [
+    [104, 0],
+    [592, 1],
+  ] as Array<[number, number]>) {
+    const x = px + Math.sin(t * 1.1 + i * 2.1) * 1.8 * motion;
+    const cy = 402;
+    // the pool of light on the siding behind it
+    const glow = ctx.createRadialGradient(x, cy, 4, x, cy, 104);
+    glow.addColorStop(0, "rgba(255,214,138,0.42)");
+    glow.addColorStop(0.45, "rgba(255,188,108,0.16)");
+    glow.addColorStop(1, "rgba(255,170,90,0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, cy, 104, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // hook, cap, glass, base
+    ctx.save();
+    ctx.strokeStyle = "rgba(52,36,26,0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, 382);
+    ctx.lineTo(x, 390);
+    ctx.stroke();
+    ctx.fillStyle = "#433025";
+    rrect(ctx, x - 13, 388, 26, 7, 3);
+    ctx.fill();
+    rrect(ctx, x - 11, 416, 22, 6, 2.5);
+    ctx.fill();
+    const glass = ctx.createLinearGradient(0, 395, 0, 418);
+    glass.addColorStop(0, "rgba(255,236,182,0.95)");
+    glass.addColorStop(0.5, "rgba(255,208,124,0.9)");
+    glass.addColorStop(1, "rgba(226,150,72,0.85)");
+    ctx.fillStyle = glass;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, 395);
+    ctx.lineTo(x + 10, 395);
+    ctx.lineTo(x + 8, 417);
+    ctx.lineTo(x - 8, 417);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(70,48,34,0.7)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#fff6d8";
+    ell(ctx, x, 406, 2.6, 5.4 + Math.sin(t * 6 + i) * 0.6);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 export function drawHangingSigns(ctx: Ctx, t: number, calm = 1, wind = 0) {
   for (const s of SIGNS) {
     const swing = Math.sin(t * 0.8 + s.phase) * (1 + wind * 2.2);

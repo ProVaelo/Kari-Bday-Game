@@ -164,9 +164,11 @@ minute every 3.4 seconds. Warm afternoon light slowly turns to gold and then
 dusk-blue, with window glow and fireflies. It is atmosphere and a gentle nudge,
 never a fail timer.
 
-**Wayfinding:** a compass pill points to the nearest unfinished objective with a
-distance in metres; wild cats get a dashed gold ring; the coop gate glows; light
-bubbles above each cat hint at what it wants; Eric repeats gentle directions.
+**Wayfinding:** an edge marker — chevron, name, and a distance that only appears
+past 100 m — points to the nearest unfinished objective, and exists only while
+that target is off screen; nothing sits in the middle of the playfield. Wild cats
+get a dashed gold ring; the coop gate glows; light bubbles above each cat hint at
+what it wants; Eric repeats gentle directions.
 
 ---
 
@@ -215,7 +217,8 @@ wander, and never more than a few hundred units from the yard.
 7. The wish requires a **hold**; the candles require **rapid taps**. Missing
    either simply waits for you.
 8. A round is scored by completion time; the best time is stored locally.
-9. Pausing (?) freezes the simulation; audio can be muted at any time.
+9. Pausing (**Esc**, with the same card on the ribbon) freezes the simulation;
+   audio can be muted from the ribbon card or with M.
 
 ### Pacing
 | Minute | Beat |
@@ -279,9 +282,19 @@ on Android and desktop.
 - Text always sits on a translucent panel or gets a dark stroke for contrast.
 - Every screen has a warm light source: sun, window, candle, fireworks.
 
-**UI** — cream pills on cocoa glass, gold accents, rust primary action, cream
-secondary. Large touch targets (44–56 px radius), labels under buttons, icons
-for cats, hens, paw, wand, lasagna, cake, sound, help.
+**UI — the Quiet Ribbon.** One element at the top of the playfield: sixteen
+progress pips (cat marks, a separator, hen marks — each filling from a bead into
+a beeswax bar), the goal as one sentence, and the clock in Fraunces numerals. A
+notification borrows the ribbon's second row instead of stacking a panel under
+it, and the queue holds at most two, so a milestone can never swallow a cat's
+hint. Tapping the ribbon opens its card: counts and pips, what Kari is carrying,
+How to play, sound. Under the thumb there is one contextual verb button that
+appears only when there is something to do, a secondary CALL button that appears
+only when it can act (its cooldown arc drawn inside the ring), and a stick that
+fades in under the finger and out when it lifts. HUD text has a 17 px floor and
+one scale factor, so a phone and a tablet agree on the layout.
+
+Palette: cream on cocoa glass, gold accents, rust primary, sage secondary.
 
 ---
 
@@ -305,10 +318,12 @@ A tiny WebAudio synth, no files:
 - Five-line intro establishes the goal, the cast, and Belma's guilt.
 - First hint fires within 240 u of any wild cat; the compass always points at
   the nearest unfinished thing.
-- Help (?) lists all seven cat quirks and the hen rule in one scroll-less card.
-- No fail state, no timer pressure; the clock only changes the light.
-- Everything is reachable with one thumb; the left 58% is the joystick zone and
-  the right side holds the two action buttons.
+- How to play — reached from the ribbon's card, or Esc — lists all seven cat
+  quirks and the hen rule in one card.
+- No fail state, no timer pressure; the clock only changes the light, and at
+  6:00 PM the porch lanterns come on.
+- Everything is reachable with one thumb; the left 58% is the stick zone and the
+  right side holds the two buttons, which appear only when they can act.
 
 ---
 
