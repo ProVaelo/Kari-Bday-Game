@@ -367,6 +367,28 @@ export class AudioKit {
     );
   }
 
+  /**
+   * A character's own five-note phrase, transposed by `step` semitones so no two
+   * of them sound the same. Pree Pree and Rambo get the loud one.
+   */
+  motif(step = 0, loud = false) {
+    const now = this.ctx?.currentTime ?? 0;
+    const pent = [523.25, 587.33, 659.25, 783.99, 880.0];
+    const pattern = [0, 2, 4, 3, 1];
+    const ratio = Math.pow(2, (step % 12) / 12);
+    pattern.forEach((p, i) =>
+      this.fx({
+        freq: pent[p] * ratio,
+        dur: 0.46,
+        type: "triangle",
+        gain: loud ? 0.115 : 0.075,
+        attack: 0.005,
+        when: now + i * 0.1,
+        filter: 5400,
+      }),
+    );
+  }
+
   cooped() {
     const now = this.ctx?.currentTime ?? 0;
     [392, 523.25, 659.25].forEach((f, i) =>

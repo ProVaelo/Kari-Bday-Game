@@ -232,7 +232,10 @@ wander, and never more than a few hundred units from the yard.
 | 8:00 | Finale, wish, 41 candles, fireworks, photo |
 
 ### Feedback & juice
-- Every join: chime arpeggio, hearts, floating name, 12 ms haptic.
+- Every join: chime arpeggio, hearts, floating name, 12 ms haptic, and a
+  discovery card that flips in while the world freezes for 60 ms and the camera
+  gives a 1.6% punch that eases straight back. One card at a time, so nine hens
+  going home in a row never queue up a slideshow.
 - Every hen: cluck, feathers, dust, "Nugget is home!" and a milestone toast.
 - Max 3 concurrent systems (movement, hint toast, compass); no modal spam.
 - The camera eases at 5.2/s, with a small shake on barks and fireworks.
@@ -287,12 +290,22 @@ progress pips (cat marks, a separator, hen marks — each filling from a bead in
 a beeswax bar), the goal as one sentence, and the clock in Fraunces numerals. A
 notification borrows the ribbon's second row instead of stacking a panel under
 it, and the queue holds at most two, so a milestone can never swallow a cat's
-hint. Tapping the ribbon opens its card: counts and pips, what Kari is carrying,
-How to play, sound. Under the thumb there is one contextual verb button that
-appears only when there is something to do, a secondary CALL button that appears
-only when it can act (its cooldown arc drawn inside the ring), and a stick that
-fades in under the finger and out when it lifts. HUD text has a 17 px floor and
-one scale factor, so a phone and a tablet agree on the layout.
+hint. Tapping the ribbon opens **the album**. Under the thumb there is one
+contextual verb button that appears only when there is something to do, a
+secondary CALL button that appears only when it can act (its cooldown arc drawn
+inside the ring), and a stick that fades in under the finger and out when it
+lifts. HUD text has a 17 px floor and one scale factor, so a phone and a tablet
+agree on the layout.
+
+**UI — the album.** The ribbon's card grew into the collection: one parchment
+spread with a page for the crew and a page for the flock, the counts in the
+header, what Kari is carrying, and *How to play* / *Sound* in the footer. Each
+row is a card — a drawn portrait, the name and breed, and, once it is earned,
+the character's own line of writing — and every row carries a badge saying how
+well you know them: nothing to begin with, `met` once you have been close, and
+`found` once they are gathered, which is what unlocks the line. Two ways out: a
+tap outside the spread, or Escape. Rows are measured before they are drawn, so
+the seven cats fit a phone in one page.
 
 Palette: cream on cocoa glass, gold accents, rust primary, sage secondary.
 
@@ -308,6 +321,8 @@ A tiny WebAudio synth, no files:
 - **SFX:** meow (two-stage glide + vibrato), purr, cluck, feather flap, bark,
   pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, candle puff,
   firework crackle, fanfare.
+- **Motifs:** sixteen five-note discovery melodies over C major pentatonic, one
+  per character, so a find has a name before you have read it.
 - **Mix:** master 0.55, music 0.30, SFX 0.85; mute persists in localStorage.
 
 ---
@@ -318,8 +333,10 @@ A tiny WebAudio synth, no files:
 - Five-line intro establishes the goal, the cast, and Belma's guilt.
 - First hint fires within 240 u of any wild cat; the compass always points at
   the nearest unfinished thing.
-- How to play — reached from the ribbon's card, or Esc — lists all seven cat
+- How to play — reached from the album's footer, or Esc — lists all seven cat
   quirks and the hen rule in one card.
+- The album is the tutorial's long tail: a wild cat you have only met already
+  has a card in it, which is what makes the last two worth finding.
 - No fail state, no timer pressure; the clock only changes the light, and at
   6:00 PM the porch lanterns come on.
 - Everything is reachable with one thumb; the left 58% is the stick zone and the
@@ -356,7 +373,7 @@ A tiny WebAudio synth, no files:
 
 ## 12. What could come next
 
-- A photo-album screen that keeps each finished portrait.
+- A guest page for the album: Maya, Len, Pip the frog, and the bluebirds.
 - A second day (Thanksgiving?) with new animal behaviours.
 - Herding combos: two dogs, one flock.
 - A "story mode" narration toggle for reading aloud to kids.

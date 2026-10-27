@@ -163,18 +163,13 @@ export interface RibbonOpts {
   objective: string;
   clock: string;
   note: { text: string; kind: NoteKind; alpha: number } | null;
-  open: boolean;
   /** 0..1 bump when a pip fills. */
   pulse: number;
   t: number;
-  inHand: string[];
-  sound: boolean;
 }
 
 export interface RibbonResult {
   box: Rect;
-  card: Rect | null;
-  chips: Array<Rect & { kind: "help" | "sound" }>;
 }
 
 /** Text shown in the ribbon's second row: a notification borrows it from the goal. */
@@ -279,111 +274,7 @@ export function drawRibbon(ctx: Ctx, o: RibbonOpts): RibbonResult {
   }
   ctx.restore();
 
-  let card: Rect | null = null;
-  const chips: RibbonResult["chips"] = [];
-  if (o.open) {
-    const r = drawCard(ctx, o, box);
-    card = r.card;
-    chips.push(...r.chips);
-  }
-  return { box, card, chips };
-}
-
-function drawCard(ctx: Ctx, o: RibbonOpts, box: Rect): { card: Rect; chips: RibbonResult["chips"] } {
-  const s = o.scale;
-  const x = box.x;
-  const y = box.y + box.h + 8 * s;
-  const w = Math.min(Math.max(box.w, 268 * s), o.w - 24 * s - o.pad.left - o.pad.right);
-  const padx = 16 * s;
-  const inner = w - padx * 2;
-  const rows = 2;
-  const h = (PADY * 2 + TYPE.title + 8 + rows * 30 + 12 + LINE + 12 + 44) * s;
-  const card: Rect = { x, y, w, h };
-
-  ctx.save();
-  ctx.fillStyle = "rgba(18,11,8,0.34)";
-  rrect(ctx, x + 2 * s, y + 3 * s, w, h, 18 * s);
-  ctx.fill();
-  ctx.fillStyle = rgba(TOK.parchment, 0.97);
-  rrect(ctx, x, y, w, h, 18 * s);
-  ctx.fill();
-  ctx.strokeStyle = rgba(TOK.hearth, 0.55);
-  ctx.lineWidth = 1.6 * s;
-  ctx.stroke();
-
-  text(ctx, "THE ROUNDUP", x + padx, y + PADY * s + (TYPE.title * s) / 2, TYPE.title * s, "#7a3f2b", {
-    weight: 700,
-    font: SERIF,
-  });
-
-  let ry = y + PADY * s + TYPE.title * s + 8 * s;
-  for (const row of [
-    { label: "CATS", got: o.cats, total: o.catsTotal },
-    { label: "BIRDS", got: o.birds, total: o.birdsTotal },
-  ]) {
-    const mid = ry + 15 * s;
-    text(ctx, row.label, x + padx, mid, TYPE.ui * s, rgba(TOK.ink, 0.62), { weight: 700 });
-    const labelW = textWidth(ctx, row.label, TYPE.ui * s, 700);
-    const need = `${row.got} / ${row.total}`;
-    const numW = textWidth(ctx, need, TYPE.title * s, 700, SERIF);
-    text(ctx, need, x + w - padx, mid, TYPE.title * s, TOK.ink, { align: "right", weight: 700, font: SERIF });
-    // the same pips as the ribbon, at a size you can count
-    const available = inner - labelW - numW - 24 * s;
-    const pw = clamp((available - (row.total - 1) * 4 * s) / row.total, 4 * s, 10 * s);
-    let ppx = x + padx + labelW + 14 * s;
-    for (let i = 0; i < row.total; i++) {
-      ctx.beginPath();
-      rrect(ctx, ppx, mid - 9 * s, pw, 18 * s, 3 * s);
-      if (i < row.got) {
-        ctx.fillStyle = TOK.beeswax;
-        ctx.fill();
-      } else {
-        ctx.fillStyle = "rgba(230,210,178,0.5)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(120,86,54,0.4)";
-        ctx.lineWidth = 1.1 * s;
-        ctx.stroke();
-      }
-      ppx += pw + 4 * s;
-    }
-    ry += 30 * s;
-  }
-
-  ry += 4 * s;
-  const hand = o.inHand.length ? `IN HAND · ${o.inHand.join(" · ")}` : "IN HAND · nothing yet";
-  text(ctx, hand, x + padx, ry + LINE * s * 0.5, TYPE.ui * s, rgba(TOK.ink, 0.78), { weight: 600 });
-
-  const chips: RibbonResult["chips"] = [];
-  const chipH = 44 * s;
-  const chipY = y + h - PADY * s - chipH;
-  let cx2 = x + padx;
-  const defs: Array<{ kind: "help" | "sound"; label: string }> = [
-    { kind: "help", label: "How to play" },
-    { kind: "sound", label: o.sound ? "Sound on" : "Muted" },
-  ];
-  for (const d of defs) {
-    const cw = textWidth(ctx, d.label, TYPE.ui * s, 700) + 26 * s;
-    ctx.fillStyle = d.kind === "sound" && !o.sound ? "rgba(42,26,20,0.12)" : rgba(TOK.sage, 0.26);
-    rrect(ctx, cx2, chipY, cw, chipH, chipH / 2);
-    ctx.fill();
-    ctx.strokeStyle = d.kind === "sound" && !o.sound ? "rgba(42,26,20,0.22)" : rgba(TOK.sage, 0.75);
-    ctx.lineWidth = 1.4 * s;
-    ctx.stroke();
-    text(ctx, d.label, cx2 + cw / 2, chipY + chipH / 2, TYPE.ui * s, TOK.ink, { align: "center", weight: 700 });
-    chips.push({ x: cx2, y: chipY, w: cw, h: chipH, kind: d.kind });
-    cx2 += cw + 10 * s;
-  }
-
-  // an up chevron: the ribbon collapses the card again
-  ctx.strokeStyle = rgba(TOK.ink, 0.5);
-  ctx.lineWidth = 2.2 * s;
-  ctx.beginPath();
-  ctx.moveTo(x + w - padx - 16 * s, y + PADY * s + 14 * s);
-  ctx.lineTo(x + w - padx - 8 * s, y + PADY * s + 6 * s);
-  ctx.lineTo(x + w - padx, y + PADY * s + 14 * s);
-  ctx.stroke();
-  ctx.restore();
-  return { card, chips };
+  return { box };
 }
 
 /* ------------------------------------------------------------------ */
