@@ -1,0 +1,18 @@
+{
+  "name": "forty-one-candles",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Forty-One Candles — Kari's animated birthday roundup",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "typecheck": "tsc --noEmit",
+    "icons": "node scripts/gen-icons.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vite": "^7.0.0"
+  }
+}

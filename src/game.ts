@@ -1,0 +1,3881 @@
+/**
+ * Forty-One Candles — the game.
+ *
+ * Kari's 41st birthday: Eric has a surprise dinner planned for 6 PM, but the
+ * cats are scattered and nine hens are loose. Round everyone up, then get to
+ * the cake. Belma the Mountain Cur is your herding partner.
+ */
+import { AudioKit } from "./audio";
+import {
+  CHICKEN_COLORS,
+  cake,
+  candleHalo,
+  drawCat,
+  drawChicken,
+  drawDog,
+  drawEric,
+  drawKari,
+  drawLasagna,
+  drawWand,
+  type CatKind,
+  type Facing,
+} from "./cast";
+import {
+  TAU,
+  clamp,
+  ell,
+  heart,
+  lerp,
+  makeGrain,
+  mulberry32,
+  rrect,
+  star,
+  text,
+  wrapText,
+} from "./paint";
+import {
+  UI,
+  drawJoystick,
+  drawPill,
+  drawRoundButton,
+  drawDialogue,
+  iconCake,
+  iconCat,
+  iconClock,
+  iconDog,
+  iconHelp,
+  iconHen,
+  iconLasagna,
+  iconPaw,
+  iconSpeaker,
+  iconWand,
+  wordmark,
+  type Btn,
+} from "./ui";
+import * as W from "./world";
+
+type Mode = "title" | "play" | "finale" | "end";
+type Vec = { x: number; y: number };
+
+interface CatEnt {
+  key: string;
+  name: string;
+  kind: CatKind;
+  scale: number;
+  x: number;
+  y: number;
+  home: Vec;
+  facing: "left" | "right";
+  state: "wild" | "following" | "eating";
+  sitting: boolean;
+  hidden: boolean;
+  moving: boolean;
+  phase: number;
+  slot: number;
+  purr: number;
+  trust: number;
+  fleeT: number;
+  alertT: number;
+  eatT: number;
+  blink: number;
+  blinkIn: number;
+  wanderT: number;
+  wx: number;
+  wy: number;
+  hintT: number;
+  stuck: number;
+  spot: string;
+  quirk: string;
+}
+
+interface HenEnt {
+  key: string;
+  name: string;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  home: Vec;
+  facing: "left" | "right";
+  state: "loose" | "cooped";
+  moving: boolean;
+  fleeing: boolean;
+  pecking: boolean;
+  phase: number;
+  color: { body: string; wing: string; comb: string };
+  wanderT: number;
+  wx: number;
+  wy: number;
+  settleT: number;
+}
+
+interface KariState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: Facing;
+  phase: number;
+  moving: boolean;
+  speed: number;
+  blink: number;
+  blinkIn: number;
+  waveT: number;
+}
+
+interface DogState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  facing: "left" | "right";
+  phase: number;
+  walking: boolean;
+  mode: "follow" | "herd";
+  herdT: number;
+  cool: number;
+  barkT: number;
+  sit: boolean;
+}
+
+interface P {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  max: number;
+  size: number;
+  color: string;
+  kind: "dot" | "heart" | "leaf" | "confetti" | "smoke" | "puff" | "feather" | "spark" | "star" | "z";
+  rot: number;
+  vr: number;
+  grav: number;
+  drag: number;
+}
+
+interface Floater {
+  x: number;
+  y: number;
+  text: string;
+  life: number;
+  max: number;
+  color: string;
+  size: number;
+}
+
+interface Ring {
+  x: number;
+  y: number;
+  t: number;
+  max: number;
+  color: string;
+}
+
+interface Line {
+  who: string;
+  text: string;
+  look?: "kari" | "eric" | "belma" | "none";
+}
+
+interface Dialog {
+  lines: Line[];
+  i: number;
+  shown: number;
+  onDone?: () => void;
+}
+
+const CAT_DEFS: Array<{
+  key: string;
+  name: string;
+  kind: CatKind;
+  scale: number;
+  x: number;
+  y: number;
+  sitting: boolean;
+  spot: string;
+  quirk: string;
+}> = [
+  {
+    key: "garfield",
+    name: "Garfield",
+    kind: "orange",
+    scale: 1.18,
+    x: W.GARFIELD_SPOT.x,
+    y: W.GARFIELD_SPOT.y,
+    sitting: true,
+    spot: "garden sunspot",
+    quirk: "Garfield won't budge without lasagna. There's a slice on the porch table.",
+  },
+  {
+    key: "frank",
+    name: "Frank",
+    kind: "persian",
+    scale: 1.16,
+    x: W.FRANK_SPOT.x,
+    y: W.FRANK_SPOT.y,
+    sitting: true,
+    spot: "porch bench",
+    quirk: "Frank requires exactly three pets. He is counting.",
+  },
+  {
+    key: "pheoby",
+    name: "Pheoby",
+    kind: "calico",
+    scale: 1.1,
+    x: W.PHEOBY_SPOT.x,
+    y: W.PHEOBY_SPOT.y,
+    sitting: true,
+    spot: "garden fence",
+    quirk: "Pheoby is queen of the fence. She'll follow the feather wand — it's by the barn.",
+  },
+  {
+    key: "charles",
+    name: "Charles",
+    kind: "tuxedo",
+    scale: 1.02,
+    x: W.CHARLES_SPOT.x,
+    y: W.CHARLES_SPOT.y,
+    sitting: false,
+    spot: "meadow",
+    quirk: "The brothers bolt when you get close. Press CALL while both are nearby.",
+  },
+  {
+    key: "max",
+    name: "Max",
+    kind: "tuxedo",
+    scale: 1.04,
+    x: W.MAX_SPOT.x,
+    y: W.MAX_SPOT.y,
+    sitting: false,
+    spot: "meadow",
+    quirk: "Charles and Max must be called together. Get them both in the ring.",
+  },
+  {
+    key: "ella",
+    name: "Ella",
+    kind: "gray",
+    scale: 1.02,
+    x: W.ELLA_SPOT.x,
+    y: W.ELLA_SPOT.y,
+    sitting: true,
+    spot: "tall grass",
+    quirk: "Ella spooks at fast feet. Ease toward her slowly and she'll trust you.",
+  },
+  {
+    key: "pree",
+    name: "Pree Pree",
+    kind: "calico",
+    scale: 0.72,
+    x: W.PREE_SPOT.x,
+    y: W.PREE_SPOT.y,
+    sitting: true,
+    spot: "pond reeds",
+    quirk: "Pree Pree is hiding in the pond reeds. Stand very still and she'll peek out.",
+  },
+];
+
+const HEN_NAMES = [
+  "Henrietta",
+  "Nugget",
+  "Biscuit",
+  "Pip",
+  "Dumpling",
+  "Maple",
+  "Cheddar",
+  "Waffles",
+  "Clucks-a-Lot",
+];
+const HEN_SPOTS: Vec[] = [
+  { x: 1160, y: 1080 },
+  { x: 1252, y: 1150 },
+  { x: 1300, y: 1240 },
+  { x: 1442, y: 1160 },
+  { x: 1468, y: 1252 },
+  { x: 1372, y: 1300 },
+  { x: 1240, y: 1312 },
+  { x: 1298, y: 1400 },
+  { x: 1162, y: 1238 },
+];
+
+export class Game {
+  private ctx: CanvasRenderingContext2D;
+  private audio: AudioKit;
+  private worldBase: HTMLCanvasElement;
+  private grain: CanvasPattern | null = null;
+  private w = 390;
+  private h = 844;
+  private dpr = 1;
+
+  private mode: Mode = "title";
+  private time = 0;
+  private titleT = 0;
+  private endT = 0;
+
+  private cats: CatEnt[] = [];
+  private hens: HenEnt[] = [];
+  private kari: KariState = {
+    x: W.START.x,
+    y: W.START.y,
+    vx: 0,
+    vy: 0,
+    facing: "down",
+    phase: 0,
+    moving: false,
+    speed: 0,
+    blink: 0,
+    blinkIn: 2,
+    waveT: 0,
+  };
+  private belma: DogState = {
+    x: W.START.x - 46,
+    y: W.START.y + 18,
+    vx: 0,
+    vy: 0,
+    facing: "left",
+    phase: 0,
+    walking: false,
+    mode: "follow",
+    herdT: 0,
+    cool: 0,
+    barkT: 0,
+    sit: false,
+  };
+  private cam = { x: W.START.x, y: W.START.y - 40, zoom: 1.2 };
+  private trail: Vec[] = [];
+  private moveX = 0;
+  private moveY = 0;
+  private keys = new Set<string>();
+  private joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+  private btnFlash = { action: 0, call: 0 };
+
+  private hasLasagna = false;
+  private lasagnaTaken = false;
+  private hasWand = false;
+  private wandTaken = false;
+  private catSlots = 0;
+  private pets = 0;
+  private allGathered = false;
+  private cheerT = 0;
+
+  private clock = 16 * 60 + 12;
+  private elapsed = 0;
+  private finishClock = 0;
+  private finishElapsed = 0;
+  private best = 0;
+
+  private dialog: Dialog | null = null;
+  private helpOpen = false;
+  private toast = { text: "", t: 0, dur: 0 };
+  private hintShown = new Set<string>();
+
+  private parts: P[] = [];
+  private sparks: P[] = [];
+  private floats: Floater[] = [];
+  private rings: Ring[] = [];
+  private shake = 0;
+  private fireworkT = 0;
+
+  private finale = {
+    phase: "approach" as "approach" | "blow" | "wish" | "cheer" | "done",
+    candles: 41,
+    hold: 0,
+    holding: false,
+    t: 0,
+    cheerT: 0,
+  };
+
+  constructor(canvas: HTMLCanvasElement, audio: AudioKit) {
+    this.audio = audio;
+    const c = canvas.getContext("2d", { alpha: false });
+    if (!c) throw new Error("Canvas 2D is unavailable");
+    this.ctx = c;
+    this.worldBase = W.buildWorldBase();
+    this.grain = this.ctx.createPattern(makeGrain(180, 180, 12), "repeat");
+    try {
+      this.best = Number(localStorage.getItem("foc_best") || "0") || 0;
+    } catch {
+      this.best = 0;
+    }
+    this.resetRun();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Setup                                                               */
+  /* ------------------------------------------------------------------ */
+
+  private resetRun() {
+    const rnd = mulberry32(41);
+    this.cats = CAT_DEFS.map((d, i) => ({
+      ...d,
+      home: { x: d.x, y: d.y },
+      state: "wild" as const,
+      hidden: d.key === "pree",
+      moving: false,
+      facing: (i % 2 === 0 ? "left" : "right") as "left" | "right",
+      phase: rnd() * TAU,
+      slot: -1,
+      purr: 0,
+      trust: 0,
+      fleeT: 0,
+      alertT: 0,
+      eatT: 0,
+      blink: 0,
+      blinkIn: 1 + rnd() * 4,
+      wanderT: rnd() * 2,
+      wx: d.x,
+      wy: d.y,
+      hintT: 0,
+      stuck: 0,
+      spot: d.spot,
+      quirk: d.quirk,
+    }));
+    this.hens = HEN_NAMES.map((name, i) => ({
+      key: name.toLowerCase(),
+      name,
+      x: HEN_SPOTS[i].x,
+      y: HEN_SPOTS[i].y,
+      vx: 0,
+      vy: 0,
+      home: { ...HEN_SPOTS[i] },
+      facing: rnd() > 0.5 ? "left" : "right",
+      state: "loose" as const,
+      moving: false,
+      fleeing: false,
+      pecking: false,
+      phase: rnd() * TAU,
+      color: CHICKEN_COLORS[i % CHICKEN_COLORS.length],
+      wanderT: rnd() * 3,
+      wx: HEN_SPOTS[i].x,
+      wy: HEN_SPOTS[i].y,
+      settleT: 0,
+    }));
+
+    this.kari = {
+      x: W.START.x,
+      y: W.START.y,
+      vx: 0,
+      vy: 0,
+      facing: "down",
+      phase: 0,
+      moving: false,
+      speed: 0,
+      blink: 0,
+      blinkIn: 2.4,
+      waveT: 0,
+    };
+    this.belma = {
+      x: W.START.x - 48,
+      y: W.START.y + 26,
+      vx: 0,
+      vy: 0,
+      facing: "left",
+      phase: 0,
+      walking: false,
+      mode: "follow",
+      herdT: 0,
+      cool: 0,
+      barkT: 0,
+      sit: false,
+    };
+    this.trail = [];
+    this.hasLasagna = false;
+    this.lasagnaTaken = false;
+    this.hasWand = false;
+    this.wandTaken = false;
+    this.catSlots = 0;
+    this.pets = 0;
+    this.allGathered = false;
+    this.cheerT = 0;
+    this.clock = 16 * 60 + 12;
+    this.elapsed = 0;
+    this.dialog = null;
+    this.toast = { text: "", t: 0, dur: 0 };
+    this.hintShown.clear();
+    this.parts = [];
+    this.sparks = [];
+    this.floats = [];
+    this.rings = [];
+    this.finale = { phase: "approach", candles: 41, hold: 0, holding: false, t: 0, cheerT: 0 };
+    this.moveX = 0;
+    this.moveY = 0;
+    this.joy.active = false;
+    this.cam = { x: W.START.x, y: W.START.y - 30, zoom: this.cam.zoom };
+  }
+
+  resize(w: number, h: number, dpr: number) {
+    this.w = w;
+    this.h = h;
+    this.dpr = dpr;
+    const canvas = this.ctx.canvas;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    this.cam.zoom = clamp(Math.max(h / 720, w / 1000), 0.9, 1.7);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Frame                                                               */
+  /* ------------------------------------------------------------------ */
+
+  update(dt: number) {
+    dt = Math.min(dt, 1 / 30);
+    this.time += dt;
+    if (this.mode === "title") this.titleT += dt;
+    if (this.mode === "end") this.endT += dt;
+    if (this.toast.t > 0) this.toast.t -= dt;
+    this.btnFlash.action = Math.max(0, this.btnFlash.action - dt);
+    this.btnFlash.call = Math.max(0, this.btnFlash.call - dt);
+    this.shake = Math.max(0, this.shake - dt * 3);
+    this.updateParticles(dt);
+    this.updateAmbient(dt);
+    this.updateSparks(dt);
+
+    if (this.dialog) {
+      this.dialog.shown = Math.min(this.dialog.lines[this.dialog.i].text.length, this.dialog.shown + dt * 46);
+      return;
+    }
+    if (this.helpOpen) return;
+
+    if (this.mode === "play") {
+      this.elapsed += dt;
+      this.clock = Math.min(18 * 60 + 40, this.clock + dt / 3.4);
+      this.applyKeys();
+      this.updateKari(dt);
+      this.updateBelma(dt);
+      this.updateCats(dt);
+      this.updateHens(dt);
+      this.updateCamera(dt);
+      this.checkProgress(dt);
+    } else if (this.mode === "finale") {
+      this.updateFinale(dt);
+    } else if (this.mode === "end") {
+      this.cheerT += dt;
+      this.fireworkT -= dt;
+      if (this.fireworkT <= 0) {
+        this.fireworkT = 0.9 + Math.random() * 0.8;
+        this.launchFirework();
+      }
+    }
+  }
+
+  render() {
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.w, this.h);
+    ctx.fillStyle = "#8b9c60";
+    ctx.fillRect(0, 0, this.w, this.h);
+
+    if (this.mode === "title") this.drawTitleScreen();
+    else if (this.mode === "play") this.drawPlayScene();
+    else if (this.mode === "finale") this.drawFinaleScene();
+    else this.drawEndScreen();
+
+    if (this.dialog) this.drawDialogueUI();
+    if (this.helpOpen) this.drawHelpOverlay();
+    this.drawGrainOverlay();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Input                                                               */
+  /* ------------------------------------------------------------------ */
+
+  private actionBtn(): Btn {
+    const c = this.contextAction();
+    return {
+      x: this.w - 84,
+      y: this.h - 116,
+      r: 46,
+      label: c.label,
+      icon: c.icon,
+      enabled: c.enabled,
+      primary: true,
+      pressed: this.btnFlash.action > 0,
+    };
+  }
+
+  private callBtn(): Btn {
+    const herding = this.looseHensNear(520).length > 0;
+    return {
+      x: this.w - 178,
+      y: this.h - 70,
+      r: 34,
+      label: herding ? "Belma" : "Call",
+      icon: herding ? iconDog : iconCat,
+      pressed: this.btnFlash.call > 0,
+      cooldown: herding ? clamp(this.belma.cool / 6, 0, 1) : 0,
+    };
+  }
+
+  private muteBtn() {
+    return { x: this.w - 26, y: 28, r: 17 };
+  }
+
+  private helpBtn() {
+    return { x: this.w - 64, y: 28, r: 17 };
+  }
+
+  private blowBtn() {
+    return { x: this.w / 2, y: this.h - 92, r: 56 };
+  }
+
+  private replayBtn() {
+    return { x: this.w - 90, y: this.h - 46, r: 34 };
+  }
+
+  private hit(x: number, y: number, b: { x: number; y: number; r: number }) {
+    return Math.hypot(x - b.x, y - b.y) <= b.r + 10;
+  }
+
+  private pressFx(kind: "action" | "call") {
+    this.btnFlash[kind] = 0.14;
+    if (navigator.vibrate) navigator.vibrate(kind === "action" ? 12 : 8);
+  }
+
+  pointerDown(x: number, y: number, id = 1) {
+    if (this.mode === "title") {
+      void this.audio.unlock();
+      this.begin();
+      return;
+    }
+    if (this.helpOpen) {
+      this.helpOpen = false;
+      this.audio.click();
+      return;
+    }
+    if (this.dialog) {
+      this.advanceDialogue();
+      return;
+    }
+    if (this.mode === "end") {
+      if (this.hit(x, y, this.replayBtn())) this.restart();
+      return;
+    }
+    if (this.mode === "finale") {
+      this.finalePointerDown(x, y);
+      return;
+    }
+
+    // play mode chrome
+    if (this.hit(x, y, this.muteBtn())) {
+      this.audio.toggleMute();
+      return;
+    }
+    if (this.hit(x, y, this.helpBtn())) {
+      this.helpOpen = true;
+      this.audio.click();
+      return;
+    }
+    if (this.hit(x, y, this.actionBtn())) {
+      this.pressFx("action");
+      this.doAction();
+      return;
+    }
+    if (this.hit(x, y, this.callBtn())) {
+      this.pressFx("call");
+      this.doCall();
+      return;
+    }
+    // dynamic joystick on the lower-left of the screen
+    if (x < this.w * 0.58 && !this.joy.active) {
+      this.joy = { active: true, id, ox: x, oy: y, x: 0, y: 0 };
+      this.moveX = 0;
+      this.moveY = 0;
+    }
+  }
+
+  pointerMove(x: number, y: number, id = 1) {
+    if (!this.joy.active || this.joy.id !== id) return;
+    let dx = (x - this.joy.ox) / 54;
+    let dy = (y - this.joy.oy) / 54;
+    const m = Math.hypot(dx, dy);
+    if (m > 1) {
+      dx /= m;
+      dy /= m;
+    }
+    this.joy.x = dx;
+    this.joy.y = dy;
+    const dead = 0.14;
+    const mag = Math.hypot(dx, dy);
+    if (mag < dead) {
+      this.moveX = 0;
+      this.moveY = 0;
+    } else {
+      const scaled = Math.min(1, (mag - dead) / (1 - dead));
+      this.moveX = (dx / mag) * scaled;
+      this.moveY = (dy / mag) * scaled;
+    }
+  }
+
+  pointerUp(_x: number, _y: number, id = 1) {
+    if (this.joy.active && this.joy.id === id) {
+      this.joy.active = false;
+      this.joy.id = -1;
+      this.joy.x = 0;
+      this.joy.y = 0;
+      this.moveX = 0;
+      this.moveY = 0;
+    }
+    if (this.finale.phase === "wish") this.finale.holding = false;
+  }
+
+  keyDown(code: string) {
+    if (code === "KeyM") {
+      this.audio.toggleMute();
+      return;
+    }
+    if (this.mode === "title") {
+      if (code === "Space" || code === "Enter" || code === "KeyE") {
+        void this.audio.unlock();
+        this.begin();
+      }
+      return;
+    }
+    if (this.helpOpen) {
+      if (code === "Escape" || code === "Space") this.helpOpen = false;
+      return;
+    }
+    if (code === "Escape") {
+      this.helpOpen = true;
+      return;
+    }
+    if (this.mode === "end") {
+      if (code === "Space" || code === "Enter" || code === "KeyR") this.restart();
+      return;
+    }
+    if (this.dialog) {
+      if (code === "Space" || code === "Enter" || code === "KeyE") this.advanceDialogue();
+      return;
+    }
+    if (code === "Space" || code === "Enter" || code === "KeyE") {
+      if (this.mode === "finale") this.blowPuff();
+      else {
+        this.pressFx("action");
+        this.doAction();
+      }
+      return;
+    }
+    if (code === "KeyC" || code === "KeyQ") {
+      this.pressFx("call");
+      this.doCall();
+      return;
+    }
+    this.keys.add(code);
+  }
+
+  keyUp(code: string) {
+    this.keys.delete(code);
+  }
+
+  private applyKeys() {
+    if (this.joy.active) return;
+    let x = 0;
+    let y = 0;
+    if (this.keys.has("ArrowLeft") || this.keys.has("KeyA")) x -= 1;
+    if (this.keys.has("ArrowRight") || this.keys.has("KeyD")) x += 1;
+    if (this.keys.has("ArrowUp") || this.keys.has("KeyW")) y -= 1;
+    if (this.keys.has("ArrowDown") || this.keys.has("KeyS")) y += 1;
+    const m = Math.hypot(x, y);
+    this.moveX = m > 0 ? x / m : 0;
+    this.moveY = m > 0 ? y / m : 0;
+  }
+
+  private advanceDialogue() {
+    const d = this.dialog;
+    if (!d) return;
+    const line = d.lines[d.i];
+    if (d.shown < line.text.length - 0.5) {
+      d.shown = line.text.length;
+      return;
+    }
+    d.i++;
+    d.shown = 0;
+    this.audio.click();
+    if (d.i >= d.lines.length) {
+      const cb = d.onDone;
+      this.dialog = null;
+      cb?.();
+    }
+  }
+
+  private say(lines: Line[], onDone?: () => void) {
+    this.dialog = { lines, i: 0, shown: 0, onDone };
+  }
+
+  private toastNow(text: string, dur = 4) {
+    this.toast = { text, t: dur, dur };
+  }
+
+  private begin() {
+    this.mode = "play";
+    this.cam.x = W.PORCH.x + 240;
+    this.cam.y = 466;
+    this.audio.meow(1.12);
+    this.say(
+      [
+        { who: "Eric", text: "Happy birthday, Kari! You're up early — the party isn't until six.", look: "eric" },
+        { who: "Kari", text: "The cats are scattered and all nine hens are out of the coop. Belma is wearing a guilty face.", look: "kari" },
+        { who: "Eric", text: "Ah. The gate. She was helping. Anyway — I've got the cake. You get the crew?", look: "eric" },
+        { who: "Belma", text: "Woof.", look: "belma" },
+        { who: "Eric", text: "Seven cats. Nine hens. Forty-one candles. I counted twice.", look: "eric" },
+      ],
+      () => this.toastNow("Round up 7 cats and herd 9 hens back to the coop", 5),
+    );
+  }
+
+  private restart() {
+    this.resetRun();
+    this.mode = "play";
+    this.cam.x = W.START.x;
+    this.cam.y = W.START.y - 30;
+    this.toastNow("One more birthday. Everyone is loose again!", 4);
+    this.audio.join();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Simulation                                                          */
+  /* ------------------------------------------------------------------ */
+
+  private herdTarget: Vec = { x: 0, y: 0 };
+  private stepT = 0;
+  private smokeT = 0;
+  private leafT = 0;
+
+  private updateKari(dt: number) {
+    const k = this.kari;
+    const mag = Math.hypot(this.moveX, this.moveY);
+    const maxSpeed = 214 * (this.hasLasagna ? 0.95 : 1);
+    const tvx = mag > 0.02 ? this.moveX * maxSpeed : 0;
+    const tvy = mag > 0.02 ? this.moveY * maxSpeed : 0;
+    const ease = 1 - Math.exp(-11 * dt);
+    k.vx = lerp(k.vx, tvx, ease);
+    k.vy = lerp(k.vy, tvy, ease);
+    k.x += k.vx * dt;
+    k.y += k.vy * dt;
+    this.resolve(k, 13);
+    for (const cat of this.cats) {
+      if (cat.hidden) continue;
+      const dx = k.x - cat.x;
+      const dy = k.y - cat.y;
+      const d = Math.hypot(dx, dy);
+      const min = cat.key === "pree" ? 15 : 20;
+      if (d < min && d > 0.001) {
+        k.x += (dx / d) * (min - d);
+        k.y += (dy / d) * (min - d);
+      }
+    }
+    k.speed = Math.hypot(k.vx, k.vy);
+    k.moving = k.speed > 16;
+
+    if (k.moving) {
+      if (Math.abs(k.vx) > Math.abs(k.vy) * 0.85) k.facing = k.vx > 0 ? "right" : "left";
+      else k.facing = k.vy > 0 ? "down" : "up";
+      k.phase += k.speed * dt * 0.085;
+      this.stepT -= dt;
+      if (this.stepT <= 0) {
+        this.stepT = 0.3;
+        this.audio.step();
+        this.pushP({
+          x: k.x + (Math.random() - 0.5) * 12,
+          y: k.y + 1,
+          vx: (Math.random() - 0.5) * 20,
+          vy: -8 - Math.random() * 10,
+          life: 0.5,
+          max: 0.5,
+          size: 3 + Math.random() * 2,
+          color: "rgba(220,205,170,0.7)",
+          kind: "dot",
+          rot: 0,
+          vr: 0,
+          grav: -4,
+          drag: 1.6,
+        });
+      }
+    } else {
+      k.phase += dt * 1.5;
+    }
+    k.blinkIn -= dt;
+    if (k.blinkIn <= 0) {
+      k.blink = 0.12;
+      k.blinkIn = 2.2 + Math.random() * 3.4;
+    }
+    k.blink = Math.max(0, k.blink - dt);
+    k.waveT = Math.max(0, k.waveT - dt);
+    this.pushTrail();
+  }
+
+  private pushTrail() {
+    const last = this.trail[this.trail.length - 1];
+    if (!last || Math.hypot(this.kari.x - last.x, this.kari.y - last.y) > 13) {
+      this.trail.push({ x: this.kari.x, y: this.kari.y });
+      if (this.trail.length > 200) this.trail.shift();
+    }
+  }
+
+  private updateBelma(dt: number) {
+    const b = this.belma;
+    b.cool = Math.max(0, b.cool - dt);
+    b.barkT = Math.max(0, b.barkT - dt);
+    let target: Vec;
+   
+    if (b.mode === "herd") {
+      b.herdT -= dt;
+      // Belma works from behind the flock and pushes them toward the gate
+      const loose = this.hens.filter((h) => h.state === "loose");
+      if (loose.length) {
+        let cx = 0;
+        let cy = 0;
+        for (const h of loose) {
+          cx += h.x;
+          cy += h.y;
+        }
+        cx /= loose.length;
+        cy /= loose.length;
+        const gx = W.GATE_CENTER.x - cx;
+        const gy = W.GATE_CENTER.y - cy;
+        const gd = Math.hypot(gx, gy) || 1;
+        this.herdTarget = { x: cx - (gx / gd) * 115, y: cy - (gy / gd) * 95 };
+      }
+      target = this.herdTarget;
+      if (b.herdT <= 0) b.mode = "follow";
+    } else {
+      const dx = b.x - this.kari.x;
+      const dy = b.y - this.kari.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const want = d > 66 ? 58 : 44;
+      target = { x: this.kari.x + (dx / d) * want, y: this.kari.y + (dy / d) * want };
+    }
+
+    const dx = target.x - b.x;
+    const dy = target.y - b.y;
+    const d = Math.hypot(dx, dy);
+    const sprint = b.mode === "herd" ? 252 : 250;
+    const want = d > 14 ? Math.min(sprint, d * 4.4) : 0;
+    const ease = 1 - Math.exp(-9 * dt);
+    b.vx = lerp(b.vx, d > 0.01 ? (dx / d) * want : 0, ease);
+    b.vy = lerp(b.vy, d > 0.01 ? (dy / d) * want : 0, ease);
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    this.resolve(b, 12);
+    const sp = Math.hypot(b.vx, b.vy);
+    b.walking = sp > 20;
+    b.sit = !b.walking && b.mode === "follow" && Math.hypot(b.x - this.kari.x, b.y - this.kari.y) < 70;
+    if (b.walking) {
+      b.facing = b.vx > 0 ? "right" : "left";
+      b.phase += sp * dt * 0.1;
+    }
+    if (b.mode === "herd" && b.barkT <= 0 && this.time % 2 < 0.7) {
+      b.barkT = 0.6;
+      this.audio.bark(1.05);
+      this.addDust(b.x, b.y, 6, "rgba(220,200,160,0.6)");
+    }
+  }
+
+  private updateCats(dt: number) {
+    for (const cat of this.cats) {
+      cat.blinkIn -= dt;
+      if (cat.blinkIn <= 0) {
+        cat.blink = 0.14;
+        cat.blinkIn = 2 + Math.random() * 4;
+      }
+      cat.blink = Math.max(0, cat.blink - dt);
+      cat.alertT = Math.max(0, cat.alertT - dt);
+      cat.hintT = Math.max(0, cat.hintT - dt);
+
+      if (cat.state === "eating") {
+        cat.eatT -= dt;
+        if (cat.eatT <= 0) this.joinCat(cat);
+        continue;
+      }
+      if (cat.state === "following") {
+        this.followCat(cat, dt);
+        continue;
+      }
+      this.updateWildCat(cat, dt);
+    }
+  }
+
+  private updateWildCat(cat: CatEnt, dt: number) {
+    const dx = this.kari.x - cat.x;
+    const dy = this.kari.y - cat.y;
+    const d = Math.hypot(dx, dy);
+    cat.moving = false;
+
+    if (cat.key === "ella") {
+      if (cat.fleeT > 0) {
+        cat.fleeT -= dt;
+        cat.moving = true;
+        const away = Math.atan2(cat.y - this.kari.y, cat.x - this.kari.x);
+        cat.x += Math.cos(away) * 190 * dt;
+        cat.y += Math.sin(away) * 190 * dt;
+        cat.facing = Math.cos(away) > 0 ? "right" : "left";
+        cat.phase += dt * 14;
+        this.resolve(cat, 10);
+        cat.alertT = 1;
+        return;
+      }
+      if (d < 300 && this.kari.speed > 135) {
+        cat.fleeT = 0.55;
+        cat.trust = 0;
+        cat.alertT = 1.4;
+        this.audio.meow(1.35, true);
+        return;
+      }
+      if (d < 105 && this.kari.speed < 112) {
+        cat.trust += dt;
+        if (cat.trust > 1.15) this.joinCat(cat);
+      } else {
+        cat.trust = Math.max(0, cat.trust - dt * 0.7);
+      }
+    }
+
+    if (cat.key === "pree" && cat.hidden) {
+      if (d < 200 && this.kari.speed < 16) {
+        cat.trust += dt;
+        if (Math.random() < dt * 9) {
+          this.pushP({
+            x: W.REEDS.x - 6 + Math.random() * 16,
+            y: W.REEDS.y - 10 + Math.random() * 10,
+            vx: (Math.random() - 0.5) * 10,
+            vy: -12 - Math.random() * 12,
+            life: 0.9,
+            max: 0.9,
+            size: 2 + Math.random() * 2,
+            color: "rgba(150,170,100,0.85)",
+            kind: "leaf",
+            rot: Math.random() * TAU,
+            vr: 2,
+            grav: 6,
+            drag: 1.2,
+          });
+        }
+        if (cat.trust > 1.5) this.joinCat(cat);
+      } else {
+        cat.trust = Math.max(0, cat.trust - dt * 0.9);
+      }
+      return;
+    }
+
+    if (cat.key === "charles" || cat.key === "max") {
+      if (d < 74) {
+        // they scatter when crowded
+        const away = Math.atan2(cat.y - this.kari.y, cat.x - this.kari.x) + (Math.random() - 0.5) * 0.6;
+        cat.x += Math.cos(away) * 150 * dt;
+        cat.y += Math.sin(away) * 150 * dt;
+        cat.moving = true;
+        cat.phase += dt * 13;
+        cat.alertT = 0.6;
+        this.resolve(cat, 10);
+        return;
+      }
+      cat.wanderT -= dt;
+      if (cat.wanderT <= 0) {
+        cat.wanderT = 1.6 + Math.random() * 2.4;
+        cat.wx = cat.home.x + (Math.random() - 0.5) * 130;
+        cat.wy = cat.home.y + (Math.random() - 0.5) * 90;
+      }
+      const tx = cat.wx - cat.x;
+      const ty = cat.wy - cat.y;
+      const td = Math.hypot(tx, ty);
+      if (td > 6) {
+        cat.x += (tx / td) * 32 * dt;
+        cat.y += (ty / td) * 32 * dt;
+        cat.moving = true;
+        cat.facing = tx > 0 ? "right" : "left";
+        cat.phase += dt * 5;
+      }
+      this.resolve(cat, 10);
+      return;
+    }
+
+    // the loungers: slow breathing, an occasional tail flick
+    cat.phase += dt * 1.4;
+  }
+
+  private followCat(cat: CatEnt, dt: number) {
+    const prevX = cat.x;
+    const prevY = cat.y;
+    const slot = Math.max(0, cat.slot);
+    let tx: number;
+    let ty: number;
+    if (this.trail.length < 10) {
+      // Kari has not walked far yet: line the parade up behind her
+      const f = this.kari.facing;
+      const dir = f === "left" ? { x: 1, y: 0 } : f === "right" ? { x: -1, y: 0 } : f === "up" ? { x: 0, y: 1 } : { x: 0, y: -1 };
+      const off = 42 + slot * 24;
+      const side = slot % 2 === 0 ? 11 : -11;
+      tx = this.kari.x + dir.x * off - dir.y * side;
+      ty = this.kari.y + dir.y * off + dir.x * side;
+    } else {
+      const idx = this.trail.length - 1 - (slot + 1) * 3;
+      const tgt = idx >= 0 ? this.trail[idx] : { x: this.kari.x, y: this.kari.y };
+      tx = tgt.x;
+      ty = tgt.y;
+      const lateral = (slot % 2 === 0 ? 1 : -1) * (10 + (slot % 3) * 4);
+      const p = this.trail[Math.max(0, idx - 1)];
+      const nx = tgt.x - p.x;
+      const ny = tgt.y - p.y;
+      const nl = Math.hypot(nx, ny) || 1;
+      tx += (-ny / nl) * lateral;
+      ty += (nx / nl) * lateral;
+    }
+    let dx = tx - cat.x;
+    let dy = ty - cat.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 2) {
+      cat.moving = false;
+      cat.facing = this.kari.x > cat.x ? "right" : "left";
+      cat.sitting = Math.random() < 0.02 ? true : cat.sitting;
+      return;
+    }
+    const slow = cat.key === "garfield" ? 0.62 : cat.key === "frank" ? 0.58 : 1;
+    const far = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
+    const speed = (far > 420 ? 330 : 230) * slow;
+    const step = Math.min(d, speed * dt);
+    cat.x += (dx / d) * step;
+    cat.y += (dy / d) * step;
+    // keep cats from overlapping
+    for (const other of this.cats) {
+      if (other === cat || other.state !== "following") continue;
+      const ox = cat.x - other.x;
+      const oy = cat.y - other.y;
+      const od = Math.hypot(ox, oy);
+      if (od > 0.01 && od < 27) {
+        cat.x += (ox / od) * (27 - od) * 0.55;
+        cat.y += (oy / od) * (27 - od) * 0.55;
+      }
+    }
+    this.resolve(cat, 9);
+    cat.moving = true;
+    cat.facing = dx > 0 ? "right" : "left";
+    cat.phase += dt * (6 + speed * 0.02);
+
+    // rescues cats that get wedged behind scenery while you run ahead
+    const moved = Math.hypot(cat.x - prevX, cat.y - prevY);
+    if (far > 180 && moved < 6) cat.stuck += dt;
+    else cat.stuck = Math.max(0, cat.stuck - dt * 2);
+    if (cat.stuck > 2.2) {
+      const t = this.trail[Math.max(0, this.trail.length - 8)] ?? this.kari;
+      cat.x = t.x + (Math.random() - 0.5) * 26;
+      cat.y = t.y + 22 + (Math.random() - 0.5) * 10;
+      cat.stuck = 0;
+    }
+  }
+
+  private updateHens(dt: number) {
+    const belmaHerding = this.belma.mode === "herd";
+    for (const hen of this.hens) {
+      hen.phase += dt * (hen.fleeing ? 13 : 3);
+      hen.moving = false;
+      hen.fleeing = false;
+      hen.pecking = Math.sin(this.time * 2 + hen.phase) > 0.72 && !hen.moving;
+
+      if (hen.state === "cooped") {
+        hen.wanderT -= dt;
+        if (hen.wanderT <= 0) {
+          hen.wanderT = 2 + Math.random() * 3;
+          hen.wx = clamp(hen.x + (Math.random() - 0.5) * 70, W.PADDOCK_INNER.x + 14, W.PADDOCK_INNER.x + W.PADDOCK_INNER.w - 14);
+          hen.wy = clamp(hen.y + (Math.random() - 0.5) * 50, W.PADDOCK_INNER.y + 14, W.PADDOCK_INNER.y + W.PADDOCK_INNER.h - 14);
+        }
+        const tx = hen.wx - hen.x;
+        const ty = hen.wy - hen.y;
+        const td = Math.hypot(tx, ty);
+        if (td > 4) {
+          hen.x += (tx / td) * 16 * dt;
+          hen.y += (ty / td) * 16 * dt;
+          hen.moving = true;
+          hen.facing = tx > 0 ? "right" : "left";
+        }
+        continue;
+      }
+
+      let fx = 0;
+      let fy = 0;
+      const kx = hen.x - this.kari.x;
+      const ky = hen.y - this.kari.y;
+      const kd = Math.hypot(kx, ky) || 1;
+      if (kd < 112) {
+        const w = (1 - kd / 112) * 3.4;
+        fx += (kx / kd) * w;
+        fy += (ky / kd) * w;
+      }
+      const bx = hen.x - this.belma.x;
+      const by = hen.y - this.belma.y;
+      const bd = Math.hypot(bx, by) || 1;
+      const belmaReach = belmaHerding ? 190 : 130;
+      if (bd < belmaReach) {
+        const w = (1 - bd / belmaReach) * (belmaHerding ? 4.2 : 2.6);
+        fx += (bx / bd) * w;
+        fy += (by / bd) * w;
+        if (belmaHerding) hen.fleeing = true;
+      }
+      if (fx || fy) hen.fleeing = true;
+
+      // flock cohesion keeps the nine together and easier to drive
+      let cxSum = 0;
+      let cySum = 0;
+      let n = 0;
+      for (const other of this.hens) {
+        if (other === hen || other.state !== "loose") continue;
+        const dd = Math.hypot(other.x - hen.x, other.y - hen.y);
+        if (dd < 190) {
+          cxSum += other.x;
+          cySum += other.y;
+          n++;
+        }
+      }
+      if (n > 0) {
+        fx += ((cxSum / n - hen.x) / 120) * 0.55;
+        fy += ((cySum / n - hen.y) / 120) * 0.55;
+      }
+
+      if (belmaHerding) {
+        // drive the flock through the gate: aim past it, and slide the hens
+        // into the gap so they cannot pile up on the fence beside it
+        const gx = W.GATE_CENTER.x;
+        const gy = W.GATE_CENTER.y;
+        const aimX = gx + 150 - hen.x;
+        const aimY = gy - hen.y;
+        const ad = Math.hypot(aimX, aimY) || 1;
+        fx += (aimX / ad) * 1.25;
+        fy += (aimY / ad) * 1.25;
+        if (hen.x > gx - 170) {
+          fy += clamp((gy - hen.y) / 45, -1.5, 1.5);
+        }
+      }
+
+      if (Math.hypot(fx, fy) < 0.2) {
+        hen.wanderT -= dt;
+        if (hen.wanderT <= 0) {
+          hen.wanderT = 2 + Math.random() * 3.5;
+          hen.wx = clamp(hen.home.x + (Math.random() - 0.5) * 150, 1080, 1470);
+          hen.wy = clamp(hen.home.y + (Math.random() - 0.5) * 150, 940, 1430);
+        }
+        const tx = hen.wx - hen.x;
+        const ty = hen.wy - hen.y;
+        const td = Math.hypot(tx, ty);
+        if (td > 5) {
+          hen.vx = lerp(hen.vx, (tx / td) * 30, 1 - Math.exp(-5 * dt));
+          hen.vy = lerp(hen.vy, (ty / td) * 30, 1 - Math.exp(-5 * dt));
+        } else {
+          hen.vx *= 0.9;
+          hen.vy *= 0.9;
+        }
+      } else {
+        const m = Math.hypot(fx, fy) || 1;
+        const sp = 126;
+        hen.vx = lerp(hen.vx, (fx / m) * sp, 1 - Math.exp(-8 * dt));
+        hen.vy = lerp(hen.vy, (fy / m) * sp, 1 - Math.exp(-8 * dt));
+      }
+
+      hen.x += hen.vx * dt;
+      hen.y += hen.vy * dt;
+      this.resolve(hen, 8);
+      const sp = Math.hypot(hen.vx, hen.vy);
+      hen.moving = sp > 6;
+      if (Math.abs(hen.vx) > 4) hen.facing = hen.vx > 0 ? "right" : "left";
+      if (hen.fleeing && Math.random() < dt * 2) {
+        this.audio.cluck();
+        this.addDust(hen.x, hen.y, 3, "rgba(235,225,200,0.55)");
+      }
+
+      if (
+        hen.x > W.PADDOCK_INNER.x &&
+        hen.x < W.PADDOCK_INNER.x + W.PADDOCK_INNER.w &&
+        hen.y > W.PADDOCK_INNER.y &&
+        hen.y < W.PADDOCK_INNER.y + W.PADDOCK_INNER.h
+      ) {
+        hen.state = "cooped";
+        hen.fleeing = false;
+        hen.wanderT = 0.4;
+        this.audio.cooped();
+        this.addFeathers(hen.x, hen.y, 8);
+        const count = this.hens.filter((h) => h.state === "cooped").length;
+        if (count === 3) this.toastNow("Three hens home. Six to go.", 3.4);
+        else if (count === 6) this.toastNow("Six in the coop! Belma is very proud.", 3.4);
+        else if (count === 9) {
+          this.toastNow("All nine hens are back in the coop!", 4.5);
+          this.audio.fanfare();
+        }
+        this.shake = 0.4;
+        if (navigator.vibrate) navigator.vibrate(18);
+      }
+    }
+  }
+
+  private updateCamera(dt: number) {
+    const z = this.cam.zoom;
+    const halfW = this.w / (2 * z);
+    const halfH = this.h / (2 * z);
+    const targetX = W.WORLD_W > halfW * 2 ? clamp(this.kari.x, halfW, W.WORLD_W - halfW) : W.WORLD_W / 2;
+    const targetY = W.WORLD_H > halfH * 2 ? clamp(this.kari.y - 18, halfH, W.WORLD_H - halfH) : W.WORLD_H / 2;
+    const k = 1 - Math.exp(-5.2 * dt);
+    this.cam.x = lerp(this.cam.x, targetX, k);
+    this.cam.y = lerp(this.cam.y, targetY, k);
+  }
+
+  private resolve(p: Vec, r: number) {
+    for (const s of W.SOLIDS) {
+      const cx = clamp(p.x, s.x, s.x + s.w);
+      const cy = clamp(p.y, s.y, s.y + s.h);
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const d = Math.hypot(dx, dy);
+      if (d < r) {
+        if (d < 0.001) {
+          const left = p.x - s.x;
+          const right = s.x + s.w - p.x;
+          const top = p.y - s.y;
+          const bottom = s.y + s.h - p.y;
+          const m = Math.min(left, right, top, bottom);
+          if (m === left) p.x = s.x - r;
+          else if (m === right) p.x = s.x + s.w + r;
+          else if (m === top) p.y = s.y - r;
+          else p.y = s.y + s.h + r;
+        } else {
+          p.x = cx + (dx / d) * r;
+          p.y = cy + (dy / d) * r;
+        }
+      }
+    }
+    const rx = W.POND.rx + r * 0.5;
+    const ry = W.POND.ry + r * 0.5;
+    const nx = (p.x - W.POND.cx) / rx;
+    const ny = (p.y - W.POND.cy) / ry;
+    const q = Math.hypot(nx, ny);
+    if (q < 1 && q > 0.0001) {
+      p.x = W.POND.cx + (nx / q) * rx;
+      p.y = W.POND.cy + (ny / q) * ry;
+    }
+    p.x = clamp(p.x, 56, W.WORLD_W - 56);
+    p.y = clamp(p.y, 66, W.WORLD_H - 54);
+  }
+
+  private checkProgress(_dt: number) {
+    for (const cat of this.cats) {
+      if (cat.state !== "wild" || cat.hidden) continue;
+      const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
+      if (d < 240 && !this.hintShown.has(cat.key) && this.toast.t <= 0) {
+        this.hintShown.add(cat.key);
+        this.toastNow(cat.quirk, 4.6);
+      }
+    }
+    const done = this.cats.every((c) => c.state === "following") && this.hens.every((h) => h.state === "cooped");
+    if (done && !this.allGathered) {
+      this.allGathered = true;
+      this.toastNow("Everyone's here! Get to the porch — Eric has the cake.", 6);
+      this.audio.fanfare();
+      this.cheerT = 0;
+      for (let i = 0; i < 24; i++) this.addConfetti(this.kari.x, this.kari.y - 40, 1);
+    }
+    if (this.allGathered && Math.hypot(this.kari.x - W.PORCH_TABLE_TALK.x, this.kari.y - W.PORCH_TABLE_TALK.y) < 76) {
+      this.startFinale();
+    }
+  }
+
+  private looseHensNear(r: number) {
+    return this.hens.filter((h) => h.state === "loose" && Math.hypot(h.x - this.kari.x, h.y - this.kari.y) < r);
+  }
+
+  private drawWorldParticles(ctx: CanvasRenderingContext2D) {
+    for (const p of this.parts) {
+      const a = clamp(p.life / p.max, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      switch (p.kind) {
+        case "heart":
+          heart(ctx, 0, 0, p.size, p.color);
+          break;
+        case "leaf":
+          ctx.fillStyle = p.color;
+          ell(ctx, 0, 0, p.size, p.size * 0.45);
+          ctx.fill();
+          break;
+        case "confetti":
+          ctx.fillStyle = p.color;
+          rrect(ctx, -p.size / 2, -p.size / 4, p.size, p.size / 2, 1.4);
+          ctx.fill();
+          break;
+        case "smoke":
+        case "puff":
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, TAU);
+          ctx.fill();
+          break;
+        case "feather":
+          ctx.fillStyle = p.color;
+          ell(ctx, 0, 0, p.size, p.size * 0.34);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(120,100,80,0.4)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(-p.size, 0);
+          ctx.lineTo(p.size, 0);
+          ctx.stroke();
+          break;
+        case "spark":
+          ctx.globalCompositeOperation = "lighter";
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, TAU);
+          ctx.fill();
+          break;
+        case "star":
+          ctx.globalCompositeOperation = "lighter";
+          star(ctx, 0, 0, p.size, p.color, 5, 0.4);
+          break;
+        case "z":
+          text(ctx, "z", 0, 0, p.size, p.color, { align: "center", weight: 700 });
+          break;
+        default:
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, TAU);
+          ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawFloaters(ctx: CanvasRenderingContext2D) {
+    const halfW = this.w / (2 * this.cam.zoom);
+    const halfH = this.h / (2 * this.cam.zoom);
+    for (const f of this.floats) {
+      const a = clamp(f.life / f.max, 0, 1);
+      const halfText = f.text.length * f.size * 0.3;
+      const fx = clamp(f.x, this.cam.x - halfW + halfText + 6, this.cam.x + halfW - halfText - 6);
+      const fy = clamp(f.y, this.cam.y - halfH + f.size + 6, this.cam.y + halfH - 12);
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, a * 1.6);
+      text(ctx, f.text, fx, fy, f.size, f.color, {
+        align: "center",
+        weight: 700,
+        stroke: "rgba(48,30,20,0.75)",
+        strokeWidth: 3,
+      });
+      ctx.restore();
+    }
+  }
+
+  private drawRings(ctx: CanvasRenderingContext2D) {
+    for (const r of this.rings) {
+      const p = clamp(r.t / r.max, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * 0.8;
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 4 * (1 - p) + 1;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 18 + p * 160, 0, TAU);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 18 + p * 110, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  private drawLighting(ctx: CanvasRenderingContext2D) {
+    const evening = clamp((this.clock - (16 * 60 + 50)) / 95, 0, 1);
+    if (evening > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = "multiply";
+      const g = ctx.createLinearGradient(0, 0, 0, this.h);
+      g.addColorStop(0, `rgba(255,218,176,${0.05 + evening * 0.35})`);
+      g.addColorStop(0.55, `rgba(238,196,172,${0.04 + evening * 0.3})`);
+      g.addColorStop(1, `rgba(158,156,190,${0.03 + evening * 0.34})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, this.w, this.h);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const sx = this.w * 0.14;
+    const sy = -this.h * 0.08;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, this.h * 0.62);
+    sg.addColorStop(0, `rgba(255,206,140,${0.045 + evening * 0.03})`);
+    sg.addColorStop(0.5, `rgba(255,196,128,${0.02 + evening * 0.02})`);
+    sg.addColorStop(1, "rgba(255,190,120,0)");
+    ctx.fillStyle = sg;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+
+    const vg = ctx.createRadialGradient(
+      this.w / 2,
+      this.h * 0.44,
+      Math.min(this.w, this.h) * 0.34,
+      this.w / 2,
+      this.h * 0.5,
+      Math.max(this.w, this.h) * 0.8,
+    );
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, `rgba(28,18,14,${0.2 + evening * 0.16})`);
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, this.w, this.h);
+  }
+
+  private drawGrainOverlay() {
+    if (!this.grain) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.globalAlpha = 0.09;
+    ctx.globalCompositeOperation = "overlay";
+    ctx.fillStyle = this.grain;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Interaction & quests                                                */
+  /* ------------------------------------------------------------------ */
+
+  private cat(key: string) {
+    return this.cats.find((c) => c.key === key)!;
+  }
+
+  private near(x: number, y: number, r: number) {
+    return Math.hypot(this.kari.x - x, this.kari.y - y) < r;
+  }
+
+  private contextAction(): { label: string; icon: Btn["icon"]; enabled: boolean } {
+    if (!this.lasagnaTaken && this.near(W.LASAGNA_SPOT.x, W.LASAGNA_SPOT.y, 64))
+      return { label: "Take", icon: iconLasagna, enabled: true };
+    if (!this.wandTaken && this.near(W.WAND_SPOT.x, W.WAND_SPOT.y, 72))
+      return { label: "Take", icon: iconWand, enabled: true };
+
+    const gar = this.cat("garfield");
+    if (gar.state === "wild" && this.near(gar.x, gar.y, 92))
+      return { label: this.hasLasagna ? "Feed" : "Hint", icon: iconLasagna, enabled: true };
+    const frank = this.cat("frank");
+    if (frank.state === "wild" && this.near(frank.x, frank.y, 88))
+      return { label: "Pet", icon: iconPaw, enabled: true };
+    const pheoby = this.cat("pheoby");
+    if (pheoby.state === "wild" && this.near(pheoby.x, pheoby.y, 104))
+      return { label: this.hasWand ? "Lure" : "Hint", icon: iconWand, enabled: true };
+    const ella = this.cat("ella");
+    if (ella.state === "wild" && this.near(ella.x, ella.y, 120)) return { label: "Pet", icon: iconPaw, enabled: true };
+    const pree = this.cat("pree");
+    if (pree.state === "wild" && this.near(pree.x, pree.y, 168)) return { label: "Hint", icon: iconCat, enabled: true };
+    if (this.near(this.kari.x, this.kari.y, 0)) return { label: "Wave", icon: iconPaw, enabled: true };
+
+    if (this.near(W.ERIC_SPOT.x, W.ERIC_SPOT.y, 108)) return { label: "Talk", icon: iconCake, enabled: true };
+    const follower = this.cats.find(
+      (c) => c.state === "following" && Math.hypot(c.x - this.kari.x, c.y - this.kari.y) < 54,
+    );
+    if (follower) return { label: "Pet", icon: iconPaw, enabled: true };
+    if (this.near(this.belma.x, this.belma.y, 82)) return { label: "Pet", icon: iconDog, enabled: true };
+    if (this.looseHensNear(165).length) return { label: "Shoo", icon: iconHen, enabled: true };
+    return { label: "Wave", icon: iconPaw, enabled: true };
+  }
+
+  private doAction() {
+    if (this.mode !== "play" || this.dialog) return;
+    const k = this.kari;
+
+    if (!this.lasagnaTaken && this.near(W.LASAGNA_SPOT.x, W.LASAGNA_SPOT.y, 64)) {
+      this.lasagnaTaken = true;
+      this.hasLasagna = true;
+      this.audio.pickup();
+      this.addFloater(k.x, k.y - 70, "Lasagna acquired", "#ffe7b8", 16);
+      this.toastNow("That's Garfield's favourite. He can smell it already.", 4);
+      return;
+    }
+    if (!this.wandTaken && this.near(W.WAND_SPOT.x, W.WAND_SPOT.y, 72)) {
+      this.wandTaken = true;
+      this.hasWand = true;
+      this.audio.pickup();
+      this.addFloater(k.x, k.y - 70, "Feather wand! ", "#ffe7b8", 16);
+      this.toastNow("Pheoby is going to pretend she doesn't care.", 4);
+      return;
+    }
+
+    const gar = this.cat("garfield");
+    if (gar.state === "wild" && this.near(gar.x, gar.y, 92)) {
+      if (this.hasLasagna) {
+        this.hasLasagna = false;
+        gar.state = "eating";
+        gar.eatT = 1.5;
+        gar.sitting = true;
+        this.audio.pickup();
+        this.audio.purr();
+        this.addHearts(gar.x, gar.y - 26, 10);
+        this.addFloater(gar.x, gar.y - 46, "om nom nom", "#ffe7b8", 15);
+        this.toastNow("Garfield finishes the lasagna. He supposes he'll come along.", 4.2);
+        return;
+      }
+      this.toastNow("Garfield sniffs the air. He can smell lasagna on the porch table.", 4.5);
+      this.audio.meow(0.85);
+      return;
+    }
+
+    const frank = this.cat("frank");
+    if (frank.state === "wild" && this.near(frank.x, frank.y, 88)) {
+      frank.purr++;
+      this.pets++;
+      this.audio.purr();
+      this.addHearts(frank.x, frank.y - 30, 5);
+      if (frank.purr >= 3) {
+        this.addFloater(frank.x, frank.y - 46, "Frank approves", "#ffe7b8", 17);
+        this.joinCat(frank);
+      } else {
+        this.addFloater(frank.x, frank.y - 46, `${frank.purr} / 3 pets`, "#ffe7b8", 14);
+        this.toastNow("Frank purrs. He will not be rushed. Two more pets.", 3);
+      }
+      return;
+    }
+
+    const pheoby = this.cat("pheoby");
+    if (pheoby.state === "wild" && this.near(pheoby.x, pheoby.y, 104)) {
+      if (this.hasWand) {
+        this.addHearts(pheoby.x, pheoby.y - 24, 6);
+        this.addFloater(pheoby.x, pheoby.y - 44, "Pheoby deigns to follow", "#ffe7b8", 15);
+        this.joinCat(pheoby);
+      } else {
+        this.toastNow("Pheoby stares at you. She wants the feather wand — it's by the barn.", 4.5);
+        this.audio.meow(1.3);
+      }
+      return;
+    }
+
+    const ella = this.cat("ella");
+    if (ella.state === "wild" && this.near(ella.x, ella.y, 120)) {
+      if (ella.trust > 0.2) {
+        ella.trust += 0.45;
+        this.pets++;
+        this.audio.pet();
+        this.addHearts(ella.x, ella.y - 26, 4);
+        this.addFloater(ella.x, ella.y - 44, "Ella leans in", "#ffe7b8", 14);
+        if (ella.trust > 1.1) this.joinCat(ella);
+      } else {
+        this.toastNow("Ella flinches. Move slowly — don't run near her.", 4);
+        ella.fleeT = 0.4;
+      }
+      return;
+    }
+
+    const pree = this.cat("pree");
+    if (pree.state === "wild" && this.near(pree.x, pree.y, 168)) {
+      this.toastNow("Something small is in the reeds. Stand still and be patient.", 4.5);
+      return;
+    }
+
+    for (const key of ["charles", "max"]) {
+      const c = this.cat(key);
+      if (c.state === "wild" && this.near(c.x, c.y, 130)) {
+        this.toastNow(c.quirk, 4.5);
+        this.audio.meow(1.1);
+        return;
+      }
+    }
+
+    if (this.near(W.ERIC_SPOT.x, W.ERIC_SPOT.y, 108)) {
+      this.talkToEric();
+      return;
+    }
+
+    const follower = this.cats.find(
+      (c) => c.state === "following" && Math.hypot(c.x - k.x, c.y - k.y) < 54,
+    );
+    if (follower) {
+      this.pets++;
+      this.audio.purr();
+      this.addHearts(follower.x, follower.y - 28, 5);
+      this.addFloater(follower.x, follower.y - 46, "purrr", "#ffe7b8", 14);
+      return;
+    }
+
+    if (this.near(this.belma.x, this.belma.y, 82)) {
+      this.pets++;
+      this.belma.barkT = 0.5;
+      this.audio.bark();
+      this.addHearts(this.belma.x, this.belma.y - 40, 5);
+      this.addFloater(this.belma.x, this.belma.y - 58, "Belma! ", "#ffe7b8", 14);
+      return;
+    }
+
+    const hens = this.looseHensNear(165);
+    if (hens.length) {
+      this.shooHens(hens);
+      return;
+    }
+
+    k.waveT = 1.2;
+    this.audio.click();
+  }
+
+  private doCall() {
+    if (this.mode !== "play" || this.dialog) return;
+    const hens = this.looseHensNear(520);
+    if (hens.length) {
+      this.sendBelma();
+      return;
+    }
+    this.audio.call();
+    this.kari.waveT = 0.4;
+    this.rings.push({ x: this.kari.x, y: this.kari.y - 8, t: 0, max: 0.85, color: "rgba(247,233,201,0.75)" });
+
+    const charles = this.cat("charles");
+    const max = this.cat("max");
+    if (charles.state === "wild" && max.state === "wild") {
+      const dc = Math.hypot(charles.x - this.kari.x, charles.y - this.kari.y);
+      const dm = Math.hypot(max.x - this.kari.x, max.y - this.kari.y);
+      if (dc < 215 && dm < 215) {
+        this.joinCat(charles);
+        this.joinCat(max);
+        this.toastNow("The brothers come running. Together, always.", 3.6);
+        return;
+      }
+      if (dc < 265 || dm < 265) {
+        this.toastNow("Only one brother is close. Get them both inside the ring, then call.", 4);
+        return;
+      }
+    }
+
+    const pheoby = this.cat("pheoby");
+    if (pheoby.state === "wild" && Math.hypot(pheoby.x - this.kari.x, pheoby.y - this.kari.y) < 195) {
+      if (this.hasWand) {
+        this.addHearts(pheoby.x, pheoby.y - 24, 6);
+        this.joinCat(pheoby);
+        this.toastNow("Pheoby descends from the fence with tremendous dignity.", 4);
+      } else {
+        this.toastNow("Pheoby does not come for pspsps. Try the feather wand.", 4);
+        this.audio.meow(1.32);
+      }
+      return;
+    }
+
+    const ella = this.cat("ella");
+    if (ella.state === "wild" && Math.hypot(ella.x - this.kari.x, ella.y - this.kari.y) < 175) {
+      ella.fleeT = 0.5;
+      ella.trust = 0;
+      ella.alertT = 1.2;
+      this.toastNow("Ella startles at the call. Go quietly and slowly.", 4);
+      return;
+    }
+
+    const pree = this.cat("pree");
+    if (pree.state === "wild" && Math.hypot(pree.x - this.kari.x, pree.y - this.kari.y) < 220) {
+      this.toastNow("The reeds twitch. Pree Pree is watching. Stand still.", 4);
+      return;
+    }
+
+    for (const cat of this.cats) {
+      if (cat.state === "following" && Math.hypot(cat.x - this.kari.x, cat.y - this.kari.y) < 140) {
+        this.audio.meow(1.15);
+        this.addHearts(cat.x, cat.y - 26, 3);
+      }
+    }
+  }
+
+  private sendBelma() {
+    if (this.belma.mode === "herd") return;
+    if (this.belma.cool > 0) {
+      this.toastNow("Belma is catching her breath. One moment.", 2.2);
+      return;
+    }
+    this.belma.mode = "herd";
+    this.belma.herdT = 4.4;
+    this.belma.cool = 6;
+    this.belma.sit = false;
+    this.herdTarget = { x: W.GATE_CENTER.x + 95, y: W.GATE_CENTER.y };
+    this.audio.bark(1.1);
+    this.shake = 0.45;
+    this.addFloater(this.belma.x, this.belma.y - 52, "Go get 'em, Belma!", "#ffe7b8", 15);
+    this.toastNow("Belma is driving the flock toward the gate!", 3);
+    if (navigator.vibrate) navigator.vibrate([10, 30, 10]);
+  }
+
+  private shooHens(hens: HenEnt[]) {
+    this.kari.waveT = 0.7;
+    this.audio.flap();
+    this.audio.shoo();
+    this.shake = 0.3;
+    for (const hen of hens) {
+      const dx = hen.x - this.kari.x;
+      const dy = hen.y - this.kari.y;
+      const d = Math.hypot(dx, dy) || 1;
+      hen.vx += (dx / d) * 210;
+      hen.vy += (dy / d) * 210;
+      hen.fleeing = true;
+      this.addDust(hen.x, hen.y, 4);
+    }
+    this.addFloater(this.kari.x, this.kari.y - 76, "shoo!", "#ffe7b8", 14);
+  }
+
+  private joinCat(cat: CatEnt) {
+    if (cat.state === "following") return;
+    cat.state = "following";
+    cat.sitting = false;
+    cat.hidden = false;
+    cat.slot = this.catSlots++;
+    this.addHearts(cat.x, cat.y - 30, 10);
+    this.addFloater(cat.x, cat.y - 48, `${cat.name} joins the parade!`, "#ffe7b8", 16);
+    this.audio.join();
+    this.audio.meow(cat.key === "pree" ? 1.6 : 1.05, cat.key === "pree");
+    if (navigator.vibrate) navigator.vibrate(14);
+    const all = this.cats.every((c) => c.state === "following");
+    if (all) this.toastNow("All seven cats! Now let's get the hens home.", 4.5);
+  }
+
+  private talkToEric() {
+    if (this.allGathered) {
+      this.startFinale();
+      return;
+    }
+    const catsLeft = this.cats.filter((c) => c.state !== "following").length;
+    const hensLeft = this.hens.filter((h) => h.state !== "cooped").length;
+    const lines: Line[] = [];
+    if (catsLeft > 0) {
+      lines.push({
+        who: "Eric",
+        text: `Still ${catsLeft} cat${catsLeft === 1 ? "" : "s"} out there. Garfield is in the garden, and the quiet ones are by the pond.`,
+        look: "eric",
+      });
+    }
+    if (hensLeft > 0) {
+      lines.push({
+        who: "Eric",
+        text: `${hensLeft} hen${hensLeft === 1 ? "" : "s"} loose in the barnyard. Take Belma — she's a natural at this.`,
+        look: "eric",
+      });
+    }
+    lines.push({
+      who: "Eric",
+      text: "Cake's in the oven. Forty-one candles is a lot of candles, by the way.",
+      look: "eric",
+    });
+    this.say(lines);
+  }
+
+  private startFinale() {
+    if (this.mode !== "play") return;
+    this.mode = "finale";
+    this.finale = { phase: "approach", candles: 41, hold: 0, holding: false, t: 0, cheerT: 0 };
+    this.moveX = 0;
+    this.moveY = 0;
+    this.kari.x = 428;
+    this.kari.y = 556;
+    this.kari.vx = 0;
+    this.kari.vy = 0;
+    this.kari.facing = "up";
+    this.kari.moving = false;
+    this.belma.x = 368;
+    this.belma.y = 604;
+    this.belma.sit = true;
+    this.belma.mode = "follow";
+    this.cam.x = 496;
+    this.cam.y = 500;
+    this.cam.zoom = clamp(Math.min(this.w / 380, this.h / 430), 1, 1.9);
+    this.audio.fanfare();
+    for (let i = 0; i < 30; i++) this.addConfetti(this.w / 2, -20, 1, true);
+    this.say(
+      [
+        { who: "Eric", text: "Forty-one candles. The fire department sends their regards.", look: "eric" },
+        { who: "Kari", text: "You said you counted twice.", look: "kari" },
+        { who: "Eric", text: "I did. Twice. Make a wish, birthday girl.", look: "eric" },
+      ],
+      () => {
+        this.finale.phase = "blow";
+        this.finale.t = 0;
+      },
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* World rendering                                                     */
+  /* ------------------------------------------------------------------ */
+
+  private drawEntities(ctx: CanvasRenderingContext2D) {
+    const list: Array<{ y: number; draw: () => void }> = [];
+    list.push({
+      y: W.ERIC_SPOT.y,
+      draw: () =>
+        drawEric(ctx, {
+          x: W.ERIC_SPOT.x,
+          y: W.ERIC_SPOT.y,
+          t: this.time,
+          facing: "down",
+          wave: this.allGathered,
+          apron: true,
+          talk: false,
+        }),
+    });
+    for (const cat of this.cats) {
+      if (cat.hidden) continue;
+      list.push({
+        y: cat.y,
+        draw: () =>
+          drawCat(ctx, {
+            x: cat.x,
+            y: cat.y,
+            t: this.time,
+            kind: cat.kind,
+            name: cat.name,
+            facing: cat.facing,
+            walking: cat.moving,
+            phase: cat.phase,
+            sitting: cat.sitting,
+            scale: cat.scale,
+            blink: cat.blink > 0,
+            purr: cat.purr,
+            mood: cat.state === "wild" ? "idle" : "happy",
+          }),
+      });
+    }
+    for (const hen of this.hens) {
+      list.push({
+        y: hen.y,
+        draw: () =>
+          drawChicken(ctx, {
+            x: hen.x,
+            y: hen.y,
+            t: this.time,
+            color: hen.color,
+            phase: hen.phase,
+            facing: hen.facing,
+            walking: hen.moving,
+            fleeing: hen.fleeing,
+            pecking: hen.pecking,
+            scale: 0.95,
+          }),
+      });
+    }
+    list.push({
+      y: this.belma.y,
+      draw: () =>
+        drawDog(ctx, {
+          x: this.belma.x,
+          y: this.belma.y,
+          t: this.time,
+          facing: this.belma.facing,
+          walking: this.belma.walking,
+          phase: this.belma.phase,
+          sitting: this.belma.sit,
+          barking: this.belma.barkT > 0,
+          herding: this.belma.mode === "herd",
+          panting: this.belma.mode === "herd",
+        }),
+    });
+    list.push({
+      y: this.kari.y,
+      draw: () =>
+        drawKari(ctx, {
+          x: this.kari.x,
+          y: this.kari.y,
+          facing: this.kari.facing,
+          phase: this.kari.phase,
+          moving: this.kari.moving,
+          t: this.time,
+          carrying: this.hasLasagna ? "lasagna" : this.hasWand ? "wand" : null,
+          wave: this.kari.waveT > 0 || this.allGathered,
+          blink: this.kari.blink > 0,
+          happy: this.allGathered,
+        }),
+    });
+    list.sort((a, b) => a.y - b.y);
+    for (const item of list) item.draw();
+  }
+
+  private drawItems(ctx: CanvasRenderingContext2D) {
+    if (!this.lasagnaTaken) {
+      const bob = Math.sin(this.time * 2.2) * 1.2;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.25 + 0.15 * Math.sin(this.time * 3);
+      const g = ctx.createRadialGradient(W.LASAGNA_SPOT.x, W.LASAGNA_SPOT.y, 0, W.LASAGNA_SPOT.x, W.LASAGNA_SPOT.y, 34);
+      g.addColorStop(0, "rgba(255,220,150,0.9)");
+      g.addColorStop(1, "rgba(255,200,120,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(W.LASAGNA_SPOT.x - 40, W.LASAGNA_SPOT.y - 40, 80, 80);
+      ctx.restore();
+      drawLasagna(ctx, W.LASAGNA_SPOT.x, W.LASAGNA_SPOT.y + bob, 1.1);
+    }
+    if (!this.wandTaken) {
+      const bob = Math.sin(this.time * 2.4 + 1) * 1.4;
+      drawWand(ctx, W.WAND_SPOT.x, W.WAND_SPOT.y + bob, this.time);
+    }
+
+    if (this.allGathered) {
+      cake(ctx, W.CAKE_POS.x, W.CAKE_POS.y - 2, 0.82, this.time, 41, 41);
+      candleHalo(ctx, W.CAKE_POS.x, W.CAKE_POS.y - 32, this.time);
+    } else {
+      const cx = W.CAKE_POS.x;
+      const cy = W.CAKE_POS.y - 4;
+      ctx.save();
+      ctx.fillStyle = "rgba(50,40,30,0.22)";
+      ell(ctx, cx + 2, cy + 14, 30, 6);
+      ctx.fill();
+      const g = ctx.createLinearGradient(cx - 30, cy - 24, cx + 26, cy + 10);
+      g.addColorStop(0, "#f3f1ea");
+      g.addColorStop(0.5, "#d8d5cc");
+      g.addColorStop(1, "#b7b3a8");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy - 2, 29, 24, 0, Math.PI, TAU);
+      ctx.lineTo(cx + 29, cy + 6);
+      ctx.ellipse(cx, cy + 6, 29, 5, 0, 0, Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(90,80,70,0.3)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,0.55)";
+      ell(ctx, cx - 9, cy - 12, 8, 5, -0.5);
+      ctx.fill();
+      ctx.fillStyle = "#c9c4b8";
+      ctx.beginPath();
+      ctx.arc(cx, cy - 28, 3.4, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawPlayScene() {
+    const ctx = this.ctx;
+    this.drawWorldLayer(ctx);
+    this.drawLighting(ctx);
+    this.drawHUD(ctx);
+    if (!this.dialog) this.drawControls(ctx);
+  }
+
+  private worldTransform(ctx: CanvasRenderingContext2D) {
+    const z = this.cam.zoom;
+    const sx = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
+    const sy = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
+    ctx.save();
+    ctx.translate(this.w / 2, this.h / 2);
+    ctx.scale(z, z);
+    ctx.translate(-this.cam.x + sx, -this.cam.y + sy);
+  }
+
+  private drawWorldLayer(ctx: CanvasRenderingContext2D) {
+    this.worldTransform(ctx);
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.worldBase, 0, 0, W.WORLD_W, W.WORLD_H);
+    this.drawPondShimmer(ctx);
+    this.drawWildRings(ctx);
+    this.drawButterflies(ctx);
+    this.drawEntities(ctx);
+    this.drawItems(ctx);
+    this.drawWorldParticles(ctx);
+    this.drawFloaters(ctx);
+    this.drawRings(ctx);
+    this.drawBubbles(ctx);
+    ctx.restore();
+  }
+
+  private drawPondShimmer(ctx: CanvasRenderingContext2D) {
+    const p = W.POND;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 9; i++) {
+      const a = (i * 0.7 + this.time * 0.12) % TAU;
+      const x = p.cx + Math.cos(a) * (p.rx * 0.66);
+      const y = p.cy + Math.sin(a * 1.3) * (p.ry * 0.62);
+      ctx.globalAlpha = 0.05 + 0.05 * Math.sin(this.time * 1.4 + i);
+      ctx.fillStyle = "#d8f0e0";
+      ell(ctx, x, y, 26 + Math.sin(i) * 8, 2.2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private bubble(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    icon: (c: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) => void,
+    label?: string,
+  ) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = "rgba(30,20,14,0.28)";
+    rrect(ctx, -w / 2 + 2, -h / 2 + 3, w, h, h / 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(250,240,218,0.95)";
+    rrect(ctx, -w / 2, -h / 2, w, h, h / 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(90,66,44,0.5)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // tail
+    ctx.beginPath();
+    ctx.moveTo(-4, h / 2 - 1);
+    ctx.lineTo(4, h / 2 - 1);
+    ctx.lineTo(0, h / 2 + 7);
+    ctx.closePath();
+    ctx.fill();
+    icon(ctx, 0, -1, Math.min(11, h * 0.32), "#5a4230");
+    if (label) {
+      text(ctx, label, 0, h / 2 - 6, 7, "#8a6040", { align: "center", weight: 700 });
+    }
+    ctx.restore();
+  }
+
+  private drawBubbles(ctx: CanvasRenderingContext2D) {
+    for (const cat of this.cats) {
+      if (cat.state !== "wild") continue;
+      const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
+      if (d > 340) continue;
+      const fade = clamp((340 - d) / 70, 0, 1);
+      const py = cat.y - (cat.sitting ? 60 : 46) * cat.scale + Math.sin(this.time * 2 + cat.phase) * 2.5;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      if (cat.key === "pree" && cat.hidden) {
+        this.bubble(ctx, W.REEDS.x + 4, W.REEDS.y - 42, 34, 30, (c, x, y, s, col) => {
+          text(c, "?", x, y, s * 1.5, col, { align: "center", weight: 700 });
+        });
+      } else if (cat.key === "frank") {
+        this.bubble(ctx, cat.x, py, 44, 30, (c, x, y, s, col) => {
+          iconPaw(c, x, y, s, col);
+          for (let i = 0; i < 3; i++) {
+            c.fillStyle = i < cat.purr ? "#c4694a" : "rgba(90,66,44,0.22)";
+            c.beginPath();
+            c.arc(x - 7 + i * 7, y + 8, 1.9, 0, TAU);
+            c.fill();
+          }
+        });
+      } else if (cat.key === "garfield") {
+        this.bubble(ctx, cat.x, py, 42, 30, iconLasagna, this.hasLasagna ? "FEED" : "FOOD");
+      } else if (cat.key === "pheoby") {
+        this.bubble(ctx, cat.x, py, 42, 30, iconWand, this.hasWand ? "LURE" : "WAND");
+      } else if (cat.key === "charles" || cat.key === "max") {
+        this.bubble(ctx, cat.x, py, 40, 30, iconCat, "CALL");
+      } else if (cat.key === "ella") {
+        this.bubble(ctx, cat.x, py, 48, 30, (c, x, y, s, col) => {
+          text(c, "shh", x, y, s * 0.95, col, { align: "center", weight: 700 });
+        });
+      }
+      ctx.restore();
+    }
+
+    if (this.hens.some((h) => h.state === "loose")) {
+      const gateDist = Math.hypot(this.kari.x - W.GATE_CENTER.x, this.kari.y - W.GATE_CENTER.y);
+      if (gateDist < 640) {
+        const bob = Math.sin(this.time * 2.2) * 2;
+        ctx.save();
+        ctx.globalAlpha = 0.9;
+        this.bubble(ctx, W.GATE_CENTER.x, W.GATE_CENTER.y - 76 + bob, 54, 28, (c, x, y, s, col) => {
+          c.strokeStyle = col;
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(x - s * 0.5, y + s * 0.2);
+          c.lineTo(x + s * 0.6, y + s * 0.2);
+          c.lineTo(x + s * 0.15, y - s * 0.4);
+          c.moveTo(x + s * 0.6, y + s * 0.2);
+          c.lineTo(x + s * 0.15, y + s * 0.75);
+          c.stroke();
+        });
+        text(ctx, "COOP", W.GATE_CENTER.x, W.GATE_CENTER.y - 84 + bob, 8, "#6b4a33", { align: "center", weight: 700 });
+        ctx.restore();
+      }
+    }
+
+    if (this.allGathered) {
+      const bob = Math.sin(this.time * 2) * 3;
+      this.bubble(ctx, W.CAKE_TABLE.x + 38, W.CAKE_TABLE.y - 58 + bob, 44, 30, iconCake, "CAKE");
+    }
+
+    // sleepy z's over Garfield
+    const gar = this.cat("garfield");
+    if (gar.state === "wild") {
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const p = (this.time * 0.5 + i * 0.33) % 1;
+        ctx.globalAlpha = (1 - p) * 0.6;
+        text(ctx, "z", gar.x + 12 + p * 12, gar.y - 46 - p * 22, 8 + p * 5, "#f7e9cf", { align: "center", weight: 700 });
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawButterflies(ctx: CanvasRenderingContext2D) {
+    for (let i = 0; i < 5; i++) {
+      const f = W.FLOWERS[(i * 3) % W.FLOWERS.length];
+      const x = f.x + Math.cos(this.time * 0.45 + i * 1.7) * 34;
+      const y = f.y - 26 + Math.sin(this.time * 0.9 + i) * 15;
+      const flap = Math.abs(Math.sin(this.time * 9 + i));
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = i % 2 ? "#f5e3b0" : "#f3c98f";
+      ell(ctx, -4, 0, 4.4 * (0.4 + flap * 0.6), 5.2, -0.5);
+      ctx.fill();
+      ell(ctx, 4, 0, 4.4 * (0.4 + flap * 0.6), 5.2, 0.5);
+      ctx.fill();
+      ctx.fillStyle = "#5b4a38";
+      ell(ctx, 0, 0, 1.1, 4);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawWildRings(ctx: CanvasRenderingContext2D) {
+    for (const cat of this.cats) {
+      if (cat.state !== "wild" || cat.hidden) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.4 + cat.phase);
+      ctx.save();
+      ctx.globalAlpha = 0.16 + pulse * 0.16;
+      ctx.strokeStyle = "#ffe3a6";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 7]);
+      ctx.lineDashOffset = -this.time * 14;
+      ell(ctx, cat.x, cat.y + 2, 26 * cat.scale, 10 * cat.scale);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (this.hens.some((h) => h.state === "loose")) {
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 2);
+      ctx.save();
+      ctx.globalAlpha = 0.18 + pulse * 0.15;
+      ctx.strokeStyle = "#ffe3a6";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([8, 10]);
+      ctx.lineDashOffset = this.time * 16;
+      ell(ctx, W.GATE_CENTER.x, W.GATE_CENTER.y, 52, 42);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* HUD                                                                 */
+  /* ------------------------------------------------------------------ */
+
+  private drawHUD(ctx: CanvasRenderingContext2D) {
+    const w = this.w;
+    const found = this.cats.filter((c) => c.state === "following").length;
+    const cooped = this.hens.filter((h) => h.state === "cooped").length;
+
+    drawPill(ctx, 12, 12, 92, 32);
+    iconCat(ctx, 30, 28, 9.5, UI.cream);
+    text(ctx, `${found}/7`, 50, 28, 13, UI.cream, { weight: 700 });
+
+    drawPill(ctx, 12, 50, 92, 32);
+    iconHen(ctx, 30, 28 + 38, 9.5, UI.cream);
+    text(ctx, `${cooped}/9`, 50, 66, 13, UI.cream, { weight: 700 });
+
+    // held items
+    let iy = 98;
+    if (this.hasLasagna) {
+      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
+      iconLasagna(ctx, 30, iy + 13, 8, UI.gold);
+      iy += 32;
+    }
+    if (this.hasWand) {
+      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
+      iconWand(ctx, 30, iy + 13, 8, UI.gold);
+    }
+
+    const cw = 122;
+    drawPill(ctx, w / 2 - cw / 2, 12, cw, 32);
+    iconClock(ctx, w / 2 - cw / 2 + 18, 28, 8, UI.cream);
+    text(ctx, this.clockLabel(), w / 2 - cw / 2 + 32, 28, 12.5, UI.cream, { weight: 700 });
+
+    // mute + help
+    for (const b of [this.muteBtn(), this.helpBtn()]) {
+      ctx.save();
+      ctx.fillStyle = "rgba(43,29,22,0.62)";
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(247,233,207,0.25)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+    }
+    iconSpeaker(ctx, this.muteBtn().x, this.muteBtn().y, 7, UI.cream, this.audio.muted);
+    iconHelp(ctx, this.helpBtn().x, this.helpBtn().y, 7, UI.cream);
+
+    // compass
+    this.drawCompass(ctx);
+
+    ctx.save();
+    text(ctx, this.objectiveText(), w / 2, 94, 11, "rgba(255,243,214,0.92)", {
+      align: "center",
+      weight: 700,
+      stroke: "rgba(42,26,18,0.6)",
+      strokeWidth: 3,
+    });
+    ctx.restore();
+
+    // toast
+    if (this.toast.t > 0) {
+      const t = this.toast;
+      const fade = Math.min(1, (t.dur - t.t) / 0.25, t.t / 0.4);
+      const lines = wrapText(ctx, t.text, Math.min(this.w - 100, 390), 12, 600);
+      const bw = Math.min(this.w - 40, 420);
+      const bh = 16 + lines.length * 17;
+      const bx = this.w / 2 - bw / 2;
+      const by = 108;
+      ctx.save();
+      ctx.globalAlpha = clamp(fade, 0, 1);
+      ctx.fillStyle = "rgba(38,24,18,0.82)";
+      rrect(ctx, bx, by, bw, bh, 14);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(232,196,107,0.4)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      lines.forEach((ln, i) =>
+        text(ctx, ln, this.w / 2, by + 12 + 8 + i * 17, 12, UI.cream, { align: "center", weight: 600 }),
+      );
+      ctx.restore();
+    }
+  }
+
+  private clockLabel() {
+    const total = Math.floor(this.clock);
+    const h24 = Math.floor(total / 60);
+    const mm = total % 60;
+    const h12 = h24 > 12 ? h24 - 12 : h24;
+    const ap = h24 >= 12 ? "PM" : "AM";
+    return `${h12}:${mm.toString().padStart(2, "0")} ${ap}`;
+  }
+
+  private objectiveText() {
+    const catsLeft = 7 - this.cats.filter((c) => c.state === "following").length;
+    const hensLeft = 9 - this.hens.filter((h) => h.state === "cooped").length;
+    if (this.allGathered) return "Cake time! Head to the porch.";
+    if (catsLeft > 0 && hensLeft > 0)
+      return `${catsLeft} cat${catsLeft === 1 ? "" : "s"} and ${hensLeft} hen${hensLeft === 1 ? "" : "s"} to go`;
+    if (catsLeft > 0) return `${catsLeft} cat${catsLeft === 1 ? "" : "s"} still out there`;
+    if (hensLeft > 0) return `${hensLeft} hen${hensLeft === 1 ? "" : "s"} still loose`;
+    return "Everyone's here!";
+  }
+
+  private compassTarget(): { x: number; y: number; label: string } {
+    if (this.allGathered) return { x: W.CAKE_TABLE.x + 38, y: W.CAKE_TABLE.y, label: "CAKE" };
+    let best: { x: number; y: number; label: string; d: number } | null = null;
+    for (const cat of this.cats) {
+      if (cat.state === "following") continue;
+      const d = Math.hypot(cat.x - this.kari.x, cat.y - this.kari.y);
+      if (!best || d < best.d) best = { x: cat.x, y: cat.y, label: cat.name.split(" ")[0].toUpperCase(), d };
+    }
+    if (this.hens.some((h) => h.state === "loose")) {
+      const d = Math.hypot(W.GATE_CENTER.x - this.kari.x, W.GATE_CENTER.y - this.kari.y);
+      if (!best || d < best.d) best = { x: W.GATE_CENTER.x, y: W.GATE_CENTER.y, label: "COOP", d };
+    }
+    return best ?? { x: this.kari.x, y: this.kari.y, label: "" };
+  }
+
+  private drawCompass(ctx: CanvasRenderingContext2D) {
+    const t = this.compassTarget();
+    if (!t.label) return;
+    const cx = this.w / 2;
+    const cy = 66;
+    const ang = Math.atan2(t.y - this.kari.y, t.x - this.kari.x);
+    const dist = Math.round(Math.hypot(t.x - this.kari.x, t.y - this.kari.y) / 10);
+    drawPill(ctx, cx - 74, cy - 14, 148, 28, "rgba(43,29,22,0.55)");
+    ctx.save();
+    ctx.translate(cx - 52, cy);
+    ctx.rotate(ang);
+    ctx.fillStyle = UI.gold;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, -6.4);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    text(ctx, t.label, cx - 34, cy, 10.5, UI.cream, { weight: 700 });
+    text(ctx, `${dist}m`, cx + 54, cy, 10, "rgba(247,233,207,0.72)", { align: "right", weight: 600 });
+  }
+
+  private drawControls(ctx: CanvasRenderingContext2D) {
+    const bx = this.joy.active ? this.joy.ox : 92;
+    const by = this.joy.active ? this.joy.oy : this.h - 104;
+    drawJoystick(ctx, bx, by, this.joy.x, this.joy.y, this.joy.active || Math.hypot(this.moveX, this.moveY) > 0.05);
+    drawRoundButton(ctx, this.actionBtn());
+    drawRoundButton(ctx, this.callBtn());
+  }
+
+  private drawDialogueUI() {
+    const d = this.dialog;
+    if (!d) return;
+    const line = d.lines[d.i];
+    drawDialogue(
+      this.ctx,
+      this.w,
+      this.h,
+      line.who,
+      line.text,
+      d.shown,
+      this.portrait(line.look ?? "none"),
+      this.time,
+    );
+  }
+
+  private portrait(who: string) {
+    return (ctx: CanvasRenderingContext2D, x: number, y: number, _r: number) => {
+      ctx.save();
+      if (who === "eric") {
+        ctx.translate(x, y + 122);
+        drawEric(ctx, { x: 0, y: 0, t: this.time, facing: "down", apron: true, scale: 1.45 });
+      } else if (who === "belma") {
+        ctx.translate(x, y + 78);
+        drawDog(ctx, { x: 0, y: 0, t: this.time, facing: "left", sitting: true, scale: 1.5 });
+      } else if (who === "kari") {
+        ctx.translate(x, y + 112);
+        drawKari(ctx, {
+          x: 0,
+          y: 0,
+          facing: "down",
+          phase: 0,
+          moving: false,
+          t: this.time,
+          scale: 1.5,
+        });
+  } else {
+    const g = ctx.createLinearGradient(x - 30, y - 30, x + 30, y + 30);
+    g.addColorStop(0, "#e8c46b");
+    g.addColorStop(1, "#c4694a");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - 40, y - 40, 80, 80);
+    iconCake(ctx, x, y, 16, "#fff3d6");
+  }
+  ctx.restore();
+      ctx.restore();
+    };
+  }
+
+  private drawHelpOverlay() {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    ctx.save();
+    ctx.fillStyle = "rgba(20,13,9,0.78)";
+    ctx.fillRect(0, 0, w, h);
+    const pw = Math.min(w - 28, 440);
+    const px = w / 2 - pw / 2;
+    const py = Math.max(20, h * 0.06);
+    const ph = Math.min(h - 40, 545);
+    ctx.fillStyle = "rgba(247,233,207,0.97)";
+    rrect(ctx, px, py, pw, ph, 22);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(196,105,74,0.6)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    text(ctx, "HOW TO PLAY", w / 2, py + 26, 15, "#7a3f2b", { align: "center", weight: 700 });
+    const lx = px + 22;
+    let ly = py + 54;
+    const line = (s: string, color = "#3a2318", size = 11.5, weight = 500) => {
+      const lines = wrapText(ctx, s, pw - 44, size, weight);
+      for (const ln of lines) {
+        text(ctx, ln, lx, ly, size, color, { weight });
+        ly += size + 5;
+      }
+      ly += 2;
+    };
+    line("Move: drag the left side of the screen (or WASD / arrows).", "#3a2318", 12, 600);
+    line("CALL: pspsps for cats. In the barnyard it sends Belma to herd the hens.", "#3a2318", 12, 600);
+    line("DO: take, pet, feed, talk, shoo. The label shows what Kari will do.", "#3a2318", 12, 600);
+    ly += 4;
+    text(ctx, "THE CREW", lx, ly, 11, "#a04f35", { weight: 700 });
+    ly += 18;
+    line("Garfield — orange. Only moves for lasagna (porch table).", "#4a3020");
+    line("Frank — Persian. Wants exactly three pets on the porch bench.", "#4a3020");
+    line("Pheoby — calico. Lure her with the feather wand from the hay bale.", "#4a3020");
+    line("Charles & Max — tuxedo brothers. Call when both are near.", "#4a3020");
+    line("Ella — gray. Walk slowly; running scares her off.", "#4a3020");
+    line("Pree Pree — tiny calico. Stand still by the pond reeds.", "#4a3020");
+    line("Nine hens — herd them through the coop gate. Belma helps.", "#4a3020");
+    ly += 4;
+    line("NO FAILING — the party is at six, with or without the crew. Faster is just braver.", "#7a3f2b", 10.5, 600);
+    text(ctx, "tap anywhere to close", w / 2, py + ph - 16, 10, "rgba(90,60,40,0.65)", {
+      align: "center",
+      weight: 600,
+    });
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Ending                                                              */
+  /* ------------------------------------------------------------------ */
+
+  private startEnd() {
+    if (this.mode === "end") return;
+    this.mode = "end";
+    this.endT = 0;
+    this.dialog = null;
+    this.finishClock = this.clock;
+    this.finishElapsed = this.elapsed;
+    const secs = Math.round(this.elapsed);
+    if (!this.best || secs < this.best) {
+      this.best = secs;
+      try {
+        localStorage.setItem("foc_best", String(secs));
+      } catch {
+        /* ignore */
+      }
+    }
+    this.audio.fanfare();
+    this.fireworkT = 0;
+    for (let i = 0; i < 50; i++) this.addConfetti(this.w / 2, this.h * 0.25, 1, true);
+  }
+
+  private drawEndScreen() {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const t = this.endT;
+    const s = clamp(Math.min(w / 430, h / 820), 0.7, 1.45);
+    const cx = w / 2;
+
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#1c1730");
+    sky.addColorStop(0.3, "#3d2743");
+    sky.addColorStop(0.52, "#7c4350");
+    sky.addColorStop(0.7, "#c1715a");
+    sky.addColorStop(0.84, "#d9a06b");
+    sky.addColorStop(1, "#8f6a45");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // stars
+    for (let i = 0; i < 46; i++) {
+      const sx = ((i * 137.5) % w) + Math.sin(t * 0.3 + i) * 2;
+      const sy = (i * 53) % (h * 0.42);
+      const tw = 0.35 + 0.45 * Math.abs(Math.sin(t * 1.2 + i));
+      ctx.globalAlpha = tw;
+      ctx.fillStyle = "#fff4dc";
+      ctx.beginPath();
+      ctx.arc(sx, sy, i % 7 === 0 ? 1.6 : 1, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // moon, low over the hill
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const mg = ctx.createRadialGradient(w * 0.85, h * 0.48, 0, w * 0.85, h * 0.48, h * 0.24);
+    mg.addColorStop(0, "rgba(255,235,200,0.3)");
+    mg.addColorStop(1, "rgba(255,220,170,0)");
+    ctx.fillStyle = mg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.fillStyle = "#f8ecd2";
+    ctx.beginPath();
+    ctx.arc(w * 0.85, h * 0.48, 20 * s, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(210,190,160,0.35)";
+    ctx.beginPath();
+    ctx.arc(w * 0.855, h * 0.475, 5.4 * s, 0, TAU);
+    ctx.arc(w * 0.842, h * 0.49, 3 * s, 0, TAU);
+    ctx.fill();
+
+    // hills
+    for (const [hy, col] of [
+      [0.62, "#5b3f4a"],
+      [0.7, "#43313a"],
+      [0.8, "#2f262c"],
+    ] as Array<[number, string]>) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(-20, h * hy + 40);
+      ctx.quadraticCurveTo(w * 0.28, h * hy - 34, w * 0.56, h * hy + 8);
+      ctx.quadraticCurveTo(w * 0.8, h * hy + 42, w + 20, h * hy - 4);
+      ctx.lineTo(w + 20, h + 20);
+      ctx.lineTo(-20, h + 20);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // warm porch silhouette with lit windows
+    const houseX = w * 0.1;
+    const houseY = h * 0.69;
+    ctx.fillStyle = "#241d21";
+    ctx.fillRect(houseX - 54 * s, houseY - 52 * s, 120 * s, 74 * s);
+    ctx.beginPath();
+    ctx.moveTo(houseX - 68 * s, houseY - 50 * s);
+    ctx.lineTo(houseX + 6 * s, houseY - 92 * s);
+    ctx.lineTo(houseX + 82 * s, houseY - 50 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,205,130,0.9)";
+    ctx.fillRect(houseX - 34 * s, houseY - 34 * s, 18 * s, 18 * s);
+    ctx.fillRect(houseX + 18 * s, houseY - 34 * s, 18 * s, 18 * s);
+    ctx.fillStyle = "rgba(255,200,120,0.18)";
+    ctx.fillRect(houseX - 40 * s, houseY - 40 * s, 90 * s, 32 * s);
+
+    // bunting and fence
+    ctx.strokeStyle = "rgba(240,220,190,0.25)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.53);
+    ctx.quadraticCurveTo(w * 0.5, h * 0.6, w, h * 0.53);
+    ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const p = i / 11;
+      const bx = p * w;
+      const by = h * 0.53 + Math.sin(p * Math.PI) * h * 0.07;
+      ctx.fillStyle = ["#c4694a", "#e8c46b", "#8fa387", "#d9a0b4"][i % 4];
+      ctx.globalAlpha = 0.55;
+      ctx.beginPath();
+      ctx.moveTo(bx - 5, by);
+      ctx.lineTo(bx + 5, by);
+      ctx.lineTo(bx, by + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // the photo
+    const feet = h * 0.845;
+    this.drawPartyPhoto(ctx, cx, feet, s, t);
+
+    // card
+    const cardW = Math.min(w - 24, 430);
+    const cardX = cx - cardW / 2;
+    ctx.save();
+    ctx.fillStyle = "rgba(30,20,26,0.72)";
+    rrect(ctx, cardX, 12, cardW, 176, 20);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(232,196,107,0.4)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36, 11, UI.gold, { align: "center", weight: 700 });
+    wordmark(ctx, cx, 92, "KARI!", "", clamp(w * 0.13, 34, 62));
+    const mins = Math.floor(this.finishElapsed / 60);
+    const secs = Math.floor(this.finishElapsed % 60);
+    const round = `${mins}:${secs.toString().padStart(2, "0")}`;
+    text(
+      ctx,
+      `Gathered by ${this.clockLabelAt(this.finishClock)}  ·  ${round} round`,
+      cx,
+      122,
+      11,
+      "rgba(255,240,214,0.85)",
+      { align: "center", weight: 600 },
+    );
+    text(
+      ctx,
+      `7 cats  ·  9 hens  ·  Belma  ·  ${this.pets} pets given`,
+      cx,
+      140,
+      10,
+      "rgba(255,240,214,0.62)",
+      { align: "center", weight: 500 },
+    );
+    text(
+      ctx,
+      this.best > 0 ? `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}` : "",
+      cx,
+      158,
+      10,
+      "rgba(232,196,107,0.75)",
+      { align: "center", weight: 600 },
+    );
+    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175, 8.5, "rgba(255,240,214,0.45)", {
+      align: "center",
+      weight: 600,
+    });
+    ctx.restore();
+
+    // replay button (bottom-right pill)
+    const rb = this.replayBtn();
+    ctx.save();
+    ctx.fillStyle = "rgba(37,25,20,0.8)";
+    rrect(ctx, rb.x - 66, rb.y - 22, 132, 44, 22);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,224,168,0.55)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    text(ctx, "PLAY AGAIN", rb.x, rb.y, 12, "#ffeecd", { align: "center", weight: 700 });
+    ctx.restore();
+
+    this.drawScreenParticles(ctx);
+  }
+
+  private clockLabelAt(total: number) {
+    const h24 = Math.floor(total / 60);
+    const mm = Math.floor(total % 60);
+    const h12 = h24 > 12 ? h24 - 12 : h24;
+    return `${h12}:${mm.toString().padStart(2, "0")} ${h24 >= 12 ? "PM" : "AM"}`;
+  }
+
+  private drawPartyPhoto(ctx: CanvasRenderingContext2D, cx: number, feet: number, s: number, t: number) {
+    // hens perched on the rail behind everyone
+    ctx.strokeStyle = "rgba(240,220,190,0.28)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx - 205 * s, feet - 26 * s);
+    ctx.lineTo(cx + 205 * s, feet - 26 * s);
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(240,220,190,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(cx - 205 * s, feet - 10 * s);
+    ctx.lineTo(cx + 205 * s, feet - 10 * s);
+    ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      drawChicken(ctx, {
+        x: cx + (i - 4) * 39 * s,
+        y: feet - 30 * s,
+        t: t + i,
+        color: CHICKEN_COLORS[i],
+        phase: t * 2.4 + i,
+        facing: i % 2 ? "left" : "right",
+        walking: false,
+        fleeing: false,
+        pecking: i % 3 === 0,
+        scale: 0.8 * s,
+      });
+    }
+
+    // cats in front
+    const spots = [-3, -2, -1, 0, 1, 2, 3];
+    this.cats.forEach((cat, i) => {
+      drawCat(ctx, {
+        x: cx + spots[i] * 36 * s,
+        y: feet + 30 * s,
+        t: t + i * 0.4,
+        kind: cat.kind,
+        name: cat.name,
+        facing: spots[i] < 0 ? "right" : "left",
+        sitting: true,
+        scale: (cat.key === "pree" ? 0.72 : 1.05) * s,
+        blink: Math.sin(t * 1.3 + i * 2) > 0.97,
+        mood: "happy",
+      });
+    });
+
+    // Kari with the cake, Eric beside her
+    const cs = 1.85 * s;
+    drawKari(ctx, {
+      x: cx - 40 * s,
+      y: feet,
+      facing: "down",
+      phase: 0,
+      moving: false,
+      t,
+      scale: cs,
+      happy: true,
+    });
+    drawEric(ctx, { x: cx + 48 * s, y: feet + 2 * s, t, facing: "down", apron: true, scale: cs * 1.02 });
+    drawDog(ctx, {
+      x: cx - 138 * s,
+      y: feet + 18 * s,
+      t,
+      facing: "right",
+      sitting: true,
+      scale: 1.4 * s,
+      partyHat: true,
+      panting: true,
+    });
+    cake(ctx, cx - 42 * s, feet - 82 * s, 0.62 * s, t, 0, 41);
+    // smoke wisps from the candles
+    for (let i = 0; i < 5; i++) {
+      const p = (t * 0.5 + i * 0.2) % 1;
+      ctx.globalAlpha = (1 - p) * 0.25;
+      ctx.fillStyle = "#fff4dc";
+      ctx.beginPath();
+      ctx.arc(cx - 42 * s + Math.sin(p * 4 + i) * 7 * s, feet - 110 * s - p * 26 * s, 2 + p * 4, 0, TAU);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Finale                                                              */
+  /* ------------------------------------------------------------------ */
+
+  private updateFinale(dt: number) {
+    const f = this.finale;
+    f.t += dt;
+    if (f.phase === "wish") {
+      if (f.holding) {
+        f.hold += dt;
+        if (f.hold >= 1.15) {
+          f.phase = "blow";
+          f.hold = 0;
+          this.audio.fanfare();
+          this.addHearts(this.kari.x, this.kari.y - 90, 14);
+          this.toastNow("Now blow them all out!", 3);
+        }
+      } else {
+        f.hold = Math.max(0, f.hold - dt * 2.5);
+      }
+    } else if (f.phase === "blow") {
+      if (f.candles > 0 && Math.random() < dt * 2.4) {
+        const st = this.finaleStage();
+        const cakeY = st.tableY - 74 * st.s;
+        this.pushSpark({
+          x: st.cx + (Math.random() - 0.5) * 46 * st.s,
+          y: cakeY + Math.random() * 10,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -22 - Math.random() * 18,
+          life: 1.4,
+          max: 2.4,
+          size: 2.4 + Math.random() * 2.6,
+          color: "rgba(232,224,210,0.4)",
+          kind: "dot",
+          rot: 0,
+          vr: 0,
+          grav: -6,
+          drag: 0.5,
+        });
+      }
+    } else if (f.phase === "cheer") {
+      f.cheerT += dt;
+      if (f.cheerT > 2.8) this.startEnd();
+    }
+  }
+
+  private finalePointerDown(x: number, y: number) {
+    if (!this.hit(x, y, this.blowBtn())) return;
+    if (this.finale.phase === "wish") {
+      this.finale.holding = true;
+      this.audio.click();
+      return;
+    }
+    if (this.finale.phase === "blow") this.blowPuff();
+    else if (this.finale.phase === "cheer") this.startEnd();
+  }
+
+  private blowPuff() {
+    const f = this.finale;
+    if (f.phase === "blow" && f.candles > 0) {
+      const count = f.candles > 12 ? 5 : f.candles > 6 ? 4 : 3;
+      f.candles = Math.max(0, f.candles - count);
+      this.audio.blow();
+      this.audio.pop();
+      this.shake = 0.25;
+      this.kari.waveT = 0;
+      const st = this.finaleStage();
+      const hx = st.cx - 118 * st.s + 12 * st.s;
+      const hy = st.feet - 74 * 2.1 * st.s;
+      const cakeY = st.tableY - 58 * st.s;
+      const ang = Math.atan2(cakeY - hy, st.cx - hx);
+      for (let i = 0; i < 16; i++) {
+        const spread = ang + (Math.random() - 0.5) * 0.5;
+        const sp = 110 + Math.random() * 150;
+        this.pushSpark({
+          x: hx + (Math.random() - 0.5) * 8,
+          y: hy + (Math.random() - 0.5) * 10,
+          vx: Math.cos(spread) * sp,
+          vy: Math.sin(spread) * sp,
+          life: 0.55 + Math.random() * 0.4,
+          max: 0.95,
+          size: 2 + Math.random() * 5,
+          color: "rgba(246,241,228,0.5)",
+          kind: "dot",
+          rot: 0,
+          vr: 0,
+          grav: -6,
+          drag: 1.6,
+        });
+      }
+      for (let i = 0; i < 6; i++) {
+        this.pushSpark({
+          x: st.cx + (Math.random() - 0.5) * 52 * st.s,
+          y: cakeY,
+          vx: (Math.random() - 0.5) * 18,
+          vy: -18 - Math.random() * 24,
+          life: 1.2 + Math.random() * 0.8,
+          max: 2,
+          size: 2.6 + Math.random() * 3,
+          color: "rgba(226,220,208,0.45)",
+          kind: "dot",
+          rot: 0,
+          vr: 0,
+          grav: -8,
+          drag: 0.5,
+        });
+      }
+      if (f.candles === 0) {
+        f.phase = "cheer";
+        f.cheerT = 0;
+        this.audio.fanfare();
+        this.toastNow("Forty-one candles. Zero left. Wish granted.", 5);
+        for (let i = 0; i < 80; i++) this.addConfetti(this.w / 2, this.h * 0.2, 1, true);
+        for (let i = 0; i < 6; i++) this.launchFirework();
+        if (navigator.vibrate) navigator.vibrate([20, 40, 20, 40, 40]);
+      }
+    }
+  }
+
+  private finaleStage() {
+    const s = clamp(Math.min(this.w / 430, this.h / 820), 0.72, 1.55);
+    return {
+      s,
+      cx: this.w / 2,
+      feet: this.h * 0.62,
+      catFeet: this.h * 0.725,
+      henFeet: this.h * 0.79,
+      tableY: this.h * 0.548,
+    };
+  }
+
+  private drawFinaleBackdrop(ctx: CanvasRenderingContext2D, s: number) {
+    const w = this.w;
+    const h = this.h;
+    const floorY = h * 0.56;
+    const wall = ctx.createLinearGradient(0, 0, 0, floorY);
+    wall.addColorStop(0, "#efdcb8");
+    wall.addColorStop(1, "#dcb98c");
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, w, floorY);
+
+    ctx.strokeStyle = "rgba(120,86,54,0.15)";
+    ctx.lineWidth = 1.2;
+    for (let y = h * 0.06; y < floorY; y += 26) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // window with the last of the evening light
+    const wx = w / 2;
+    const wy = h * 0.3;
+    const ww = Math.min(w * 0.5, 210 * s);
+    const wh = Math.min(h * 0.22, 180 * s);
+    ctx.fillStyle = "#f8f0dc";
+    rrect(ctx, wx - ww / 2 - 9 * s, wy - wh / 2 - 9 * s, ww + 18 * s, wh + 18 * s, 6);
+    ctx.fill();
+    const glow = ctx.createLinearGradient(0, wy - wh / 2, 0, wy + wh / 2);
+    glow.addColorStop(0, "#ffe4a6");
+    glow.addColorStop(1, "#e5a05a");
+    ctx.fillStyle = glow;
+    ctx.fillRect(wx - ww / 2, wy - wh / 2, ww, wh);
+    ctx.fillStyle = "rgba(150,90,70,0.22)";
+    ctx.beginPath();
+    ctx.moveTo(wx - ww / 2, wy + wh / 2);
+    ctx.quadraticCurveTo(wx - ww * 0.15, wy + wh * 0.1, wx + ww * 0.1, wy + wh * 0.42);
+    ctx.quadraticCurveTo(wx + ww * 0.3, wy + wh * 0.15, wx + ww / 2, wy + wh / 2);
+    ctx.lineTo(wx + ww / 2, wy + wh / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#f8f0dc";
+    ctx.lineWidth = 9 * s;
+    ctx.beginPath();
+    ctx.moveTo(wx, wy - wh / 2);
+    ctx.lineTo(wx, wy + wh / 2);
+    ctx.moveTo(wx - ww / 2, wy);
+    ctx.lineTo(wx + ww / 2, wy);
+    ctx.stroke();
+    // curtains
+    ctx.strokeStyle = "rgba(196,105,74,0.65)";
+    ctx.lineWidth = 13 * s;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(wx - ww / 2 - 4 * s, wy - wh / 2);
+    ctx.quadraticCurveTo(wx - ww * 0.62, wy, wx - ww / 2 - 2 * s, wy + wh / 2);
+    ctx.moveTo(wx + ww / 2 + 4 * s, wy - wh / 2);
+    ctx.quadraticCurveTo(wx + ww * 0.62, wy, wx + ww / 2 + 2 * s, wy + wh / 2);
+    ctx.stroke();
+
+    // bunting
+    ctx.strokeStyle = "rgba(110,80,54,0.6)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, h * 0.12);
+    ctx.quadraticCurveTo(w / 2, h * 0.19, w + 10, h * 0.12);
+    ctx.stroke();
+    const pennants = 14;
+    for (let i = 0; i < pennants; i++) {
+      const p = i / (pennants - 1);
+      const bx = -10 + p * (w + 20);
+      const by = h * 0.12 + Math.sin(p * Math.PI) * h * 0.07;
+      ctx.fillStyle = ["#c4694a", "#e8c46b", "#8fa387", "#d9a0b4"][i % 4];
+      ctx.beginPath();
+      ctx.moveTo(bx - 7 * s, by);
+      ctx.lineTo(bx + 7 * s, by);
+      ctx.lineTo(bx, by + 16 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // string lights
+    for (let i = 0; i < 10; i++) {
+      const lx = w * (0.06 + i * 0.098);
+      const ly = h * 0.07 + Math.sin(i * 1.7) * 6 * s;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const gl = ctx.createRadialGradient(lx, ly, 0, lx, ly, 18 * s);
+      gl.addColorStop(0, "rgba(255,216,150,0.45)");
+      gl.addColorStop(1, "rgba(255,190,110,0)");
+      ctx.fillStyle = gl;
+      ctx.fillRect(lx - 18 * s, ly - 18 * s, 36 * s, 36 * s);
+      ctx.restore();
+      ctx.fillStyle = "rgba(255,228,170,0.95)";
+      ell(ctx, lx, ly, 3.2 * s, 4.4 * s);
+      ctx.fill();
+    }
+
+    // door on the left
+    const dx = w * 0.13;
+    const dw = 96 * s;
+    const dh = 200 * s;
+    ctx.fillStyle = "#f8f0dc";
+    rrect(ctx, dx - dw / 2 - 6 * s, floorY - dh - 6 * s, dw + 12 * s, dh + 6 * s, 4);
+    ctx.fill();
+    ctx.fillStyle = "#7d4f37";
+    rrect(ctx, dx - dw / 2, floorY - dh, dw, dh, 4);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(50,30,20,0.28)";
+    ctx.lineWidth = 1.6;
+    for (const off of [-dw * 0.18, dw * 0.18]) {
+      rrect(ctx, dx + off - dw * 0.14, floorY - dh + 22 * s, dw * 0.28, dh * 0.36, 3);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#e8c46b";
+    ctx.beginPath();
+    ctx.arc(dx + dw * 0.3, floorY - dh * 0.5, 3.6 * s, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "#6d8a4e";
+    ctx.lineWidth = 7 * s;
+    ctx.beginPath();
+    ctx.arc(dx, floorY - dh + 46 * s, 13 * s, 0, TAU);
+    ctx.stroke();
+
+    // shelf on the right
+    const shelfX = w * 0.86;
+    ctx.fillStyle = "#8a5a3e";
+    rrect(ctx, shelfX - 60 * s, floorY - 132 * s, 120 * s, 9 * s, 3);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = ["#c9a97a", "#a8b48a", "#d9a0b4"][i];
+      rrect(ctx, shelfX - 46 * s + i * 32 * s, floorY - 158 * s, 22 * s, 26 * s, 4);
+      ctx.fill();
+      ctx.fillStyle = "rgba(255,255,255,0.3)";
+      rrect(ctx, shelfX - 44 * s + i * 32 * s, floorY - 156 * s, 6 * s, 20 * s, 2);
+      ctx.fill();
+    }
+    // framed photo
+    ctx.fillStyle = "#6b4a33";
+    rrect(ctx, shelfX + 70 * s, floorY - 196 * s, 54 * s, 62 * s, 3);
+    ctx.fill();
+    ctx.fillStyle = "#d9c6a4";
+    ctx.fillRect(shelfX + 75 * s, floorY - 191 * s, 44 * s, 52 * s);
+    ctx.fillStyle = "#8fa387";
+    ctx.fillRect(shelfX + 75 * s, floorY - 165 * s, 44 * s, 26 * s);
+    ctx.fillStyle = "#c4694a";
+    ctx.beginPath();
+    ctx.arc(shelfX + 97 * s, floorY - 168 * s, 8 * s, Math.PI, TAU);
+    ctx.fill();
+
+    // floor
+    const floor = ctx.createLinearGradient(0, floorY, 0, h);
+    floor.addColorStop(0, "#8a5f43");
+    floor.addColorStop(1, "#553a2a");
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, floorY, w, h - floorY);
+    ctx.strokeStyle = "rgba(48,30,20,0.35)";
+    ctx.lineWidth = 1.3;
+    for (let i = 1; i < 10; i++) {
+      const y = floorY + (h - floorY) * Math.pow(i / 10, 1.5);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    for (let i = -5; i <= 5; i++) {
+      ctx.beginPath();
+      ctx.moveTo(w / 2 + i * 58 * s, floorY);
+      ctx.lineTo(w / 2 + i * 165 * s, h);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(30,18,12,0.18)";
+    ctx.fillRect(0, floorY, w, 8 * s);
+    // rug
+    ctx.fillStyle = "rgba(150,72,54,0.45)";
+    ell(ctx, w / 2, h * 0.69, 205 * s, 52 * s);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(247,233,207,0.18)";
+    ctx.lineWidth = 2;
+    ell(ctx, w / 2, h * 0.69, 186 * s, 44 * s);
+    ctx.stroke();
+  }
+
+  private drawFinaleScene() {
+    const ctx = this.ctx;
+    const st = this.finaleStage();
+    const s = st.s;
+    this.drawFinaleBackdrop(ctx, s);
+
+    // party table
+    const tw = 212 * s;
+    const th = 54 * s;
+    const tx = st.cx - tw / 2;
+    const ty = st.tableY;
+    ctx.fillStyle = "rgba(35,20,14,0.28)";
+    ell(ctx, st.cx, ty + th + 14 * s, tw * 0.56, 12 * s);
+    ctx.fill();
+    ctx.fillStyle = "#7a4c33";
+    rrect(ctx, tx + 16 * s, ty + 10 * s, 11 * s, th + 28 * s, 4);
+    ctx.fill();
+    rrect(ctx, tx + tw - 27 * s, ty + 10 * s, 11 * s, th + 28 * s, 4);
+    ctx.fill();
+    ctx.fillStyle = "#e9d6b8";
+    rrect(ctx, tx, ty - 14 * s, tw, th + 8 * s, 7);
+    ctx.fill();
+    ctx.fillStyle = "#a97a4f";
+    rrect(ctx, tx + 2 * s, ty + th - 10 * s, tw - 4 * s, 8 * s, 3);
+    ctx.fill();
+    ctx.fillStyle = "rgba(196,105,74,0.32)";
+    for (let i = 0; i < 6; i++) ctx.fillRect(tx + 10 * s + i * 38 * s, ty - 12 * s, 3 * s, th + 2 * s);
+    ctx.fillStyle = "rgba(255,255,255,0.3)";
+    rrect(ctx, tx + 2 * s, ty - 13 * s, tw - 4 * s, 3 * s, 1.5);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(140,100,70,0.25)";
+    ctx.lineWidth = 1;
+    rrect(ctx, tx, ty - 14 * s, tw, th + 8 * s, 7);
+    ctx.stroke();
+
+    const cakeY = ty - 22 * s;
+    candleHalo(ctx, st.cx, cakeY - 54 * s, this.time);
+    cake(ctx, st.cx, cakeY, 1.2 * s, this.time, this.finale.candles, 41);
+
+    const happy = this.finale.phase === "cheer";
+    drawKari(ctx, {
+      x: st.cx - 118 * s,
+      y: st.feet,
+      facing: "right",
+      phase: 0,
+      moving: false,
+      t: this.time,
+      scale: 2.1 * s,
+      happy,
+      wave: happy,
+      blink: false,
+    });
+    drawEric(ctx, {
+      x: st.cx + 124 * s,
+      y: st.feet + 6 * s,
+      t: this.time,
+      facing: "down",
+      apron: true,
+      wave: happy,
+      scale: 2.05 * s,
+    });
+    drawDog(ctx, {
+      x: st.cx - 172 * s,
+      y: st.feet + 56 * s,
+      t: this.time,
+      facing: "right",
+      sitting: true,
+      scale: 1.7 * s,
+      partyHat: true,
+      panting: true,
+    });
+
+    this.cats.forEach((cat, i) => {
+      drawCat(ctx, {
+        x: st.cx + (i - 3) * 44 * s,
+        y: st.catFeet,
+        t: this.time + i * 0.3,
+        kind: cat.kind,
+        name: cat.name,
+        facing: i < 3 ? "right" : "left",
+        sitting: true,
+        scale: (cat.key === "pree" ? 0.78 : 1.18) * s,
+        blink: false,
+        mood: "happy",
+      });
+    });
+
+    this.hens.forEach((hen, i) => {
+      drawChicken(ctx, {
+        x: st.cx + (i - 4) * 35 * s,
+        y: st.henFeet,
+        t: this.time + i * 0.4,
+        color: hen.color,
+        phase: this.time * 2 + i,
+        facing: i < 4 ? "right" : "left",
+        walking: false,
+        fleeing: false,
+        pecking: true,
+        scale: 1 * s,
+      });
+    });
+
+    // warm candle light on the faces
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const gl = ctx.createRadialGradient(st.cx, cakeY - 30 * s, 0, st.cx, cakeY - 30 * s, 210 * s);
+    gl.addColorStop(0, "rgba(255,196,110,0.07)");
+    gl.addColorStop(1, "rgba(255,170,90,0)");
+    ctx.fillStyle = gl;
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+
+    // vignette
+    const vg = ctx.createRadialGradient(this.w / 2, this.h * 0.46, Math.min(this.w, this.h) * 0.36, this.w / 2, this.h * 0.5, Math.max(this.w, this.h) * 0.78);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, "rgba(26,15,10,0.42)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, this.w, this.h);
+
+    this.drawScreenParticles(ctx);
+    this.drawFinaleUI(ctx);
+  }
+
+  private drawFinaleUI(ctx: CanvasRenderingContext2D) {
+    const f = this.finale;
+    const w = this.w;
+    const h = this.h;
+    const b = this.blowBtn();
+
+    drawPill(ctx, w / 2 - 96, 14, 192, 34, "rgba(43,29,22,0.7)");
+    iconCake(ctx, w / 2 - 74, 31, 10, UI.gold);
+    text(ctx, `${f.candles} CANDLES LEFT`, w / 2 - 54, 31, 11, UI.cream, { weight: 700 });
+
+    if (f.phase === "wish") {
+      const p = clamp(f.hold / 1.15, 0, 1);
+      ctx.save();
+      ctx.strokeStyle = "rgba(232,196,107,0.35)";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, Math.PI * 1.5);
+      ctx.stroke();
+      ctx.strokeStyle = UI.gold;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * p);
+      ctx.stroke();
+      ctx.restore();
+      text(ctx, "MAKE A WISH", w / 2, h - 196, 15, UI.cream, {
+        align: "center",
+        weight: 700,
+        stroke: "rgba(40,24,16,0.7)",
+        strokeWidth: 4,
+      });
+      text(ctx, "hold the button", w / 2, h - 174, 10.5, "rgba(247,233,207,0.7)", {
+        align: "center",
+        weight: 600,
+      });
+      drawRoundButton(ctx, {
+        ...b,
+        label: "Wish",
+        primary: true,
+        pressed: f.holding,
+        icon: (c, x, y, s, col) => {
+          heart(c, x, y, s, col);
+        },
+      });
+    } else if (f.phase === "blow") {
+      drawRoundButton(ctx, {
+        ...b,
+        label: "Blow",
+        primary: true,
+        pressed: f.holding,
+        icon: (c, x, y, s, col) => {
+          c.strokeStyle = col;
+          c.lineWidth = 3;
+          c.lineCap = "round";
+          for (let i = 0; i < 3; i++) {
+            c.beginPath();
+            c.arc(x - s * 0.5, y - s * 0.5 + i * s * 0.5, s * (0.5 + i * 0.16), -0.5, 0.9);
+            c.stroke();
+          }
+        },
+      });
+
+    } else if (f.phase === "cheer") {
+      ctx.save();
+      ctx.globalAlpha = clamp(f.cheerT * 2, 0, 1);
+      text(ctx, "HAPPY BIRTHDAY, KARI!", w / 2, h * 0.3, clamp(w * 0.065, 22, 40), "#fff0cf", {
+        align: "center",
+        weight: 700,
+        stroke: "rgba(60,32,22,0.75)",
+        strokeWidth: 6,
+      });
+      text(ctx, "forty-one candles, all at once", w / 2, h * 0.3 + 34, 12, "rgba(255,240,214,0.8)", {
+        align: "center",
+        weight: 600,
+      });
+      ctx.restore();
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Title screen                                                        */
+  /* ------------------------------------------------------------------ */
+
+  private drawTitleScreen() {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const t = this.titleT;
+    const s = clamp(Math.min(w / 430, h / 820), 0.72, 1.55);
+    const cx = w / 2;
+
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    sky.addColorStop(0, "#3a2742");
+    sky.addColorStop(0.26, "#7c4650");
+    sky.addColorStop(0.46, "#c8745a");
+    sky.addColorStop(0.62, "#e6a76f");
+    sky.addColorStop(0.78, "#d8a06a");
+    sky.addColorStop(1, "#8d6c47");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, w, h);
+
+    // sun
+    const sunX = w * 0.7;
+    const sunY = h * 0.53;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const halo = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, h * 0.42);
+    halo.addColorStop(0, "rgba(255,218,150,0.55)");
+    halo.addColorStop(0.35, "rgba(255,190,120,0.18)");
+    halo.addColorStop(1, "rgba(255,170,100,0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+    ctx.fillStyle = "#ffdca0";
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, 34 * s, 0, TAU);
+    ctx.fill();
+
+    // clouds
+    for (let i = 0; i < 4; i++) {
+      const cy = h * (0.18 + i * 0.05);
+      const drift = ((t * (5 + i * 2) + i * 220) % (w + 320)) - 160;
+      ctx.fillStyle = `rgba(255,222,190,${0.09 + i * 0.02})`;
+      for (let k = 0; k < 4; k++) {
+        ell(ctx, drift + k * 46 * s, cy + Math.sin(k) * 8, 52 * s, 14 * s);
+        ctx.fill();
+      }
+    }
+
+    // birds
+    ctx.strokeStyle = "rgba(60,36,40,0.55)";
+    ctx.lineWidth = 1.6;
+    for (let i = 0; i < 4; i++) {
+      const bx = w * 0.2 + i * 26 + Math.sin(t * 0.4 + i) * 12;
+      const by = h * 0.2 + Math.cos(t * 0.5 + i * 2) * 8;
+      ctx.beginPath();
+      ctx.arc(bx, by, 4, Math.PI * 1.15, Math.PI * 1.75);
+      ctx.arc(bx + 8, by, 4, Math.PI * 1.25, Math.PI * 1.85);
+      ctx.stroke();
+    }
+
+    // hills
+    const hills = [
+      { y: h * 0.6, color: "#7e5c50", speed: 0 },
+      { y: h * 0.68, color: "#5f4a3e", speed: 0 },
+      { y: h * 0.76, color: "#463a2f", speed: 0 },
+    ];
+    for (const hill of hills) {
+      ctx.fillStyle = hill.color;
+      ctx.beginPath();
+      ctx.moveTo(-40, hill.y + 60);
+      ctx.quadraticCurveTo(w * 0.2, hill.y - 40, w * 0.5, hill.y + 6);
+      ctx.quadraticCurveTo(w * 0.78, hill.y + 54, w + 40, hill.y - 10);
+      ctx.lineTo(w + 40, h + 40);
+      ctx.lineTo(-40, h + 40);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // tree silhouettes
+    const treeSil = (tx: number, ty: number, sc: number) => {
+      ctx.fillStyle = "#332a25";
+      ctx.fillRect(tx - 4 * sc, ty - 40 * sc, 8 * sc, 60 * sc);
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * TAU;
+        ell(ctx, tx + Math.cos(a) * 20 * sc, ty - 48 * sc + Math.sin(a) * 14 * sc, 20 * sc, 16 * sc);
+        ctx.fill();
+      }
+      for (let i = 0; i < 9; i++) {
+        const p = (i / 9) * TAU;
+        ell(ctx, tx + Math.cos(p) * 34 * sc, ty - 54 * sc + Math.sin(p) * 22 * sc, 14 * sc, 11 * sc);
+        ctx.fill();
+      }
+    };
+    treeSil(w * 0.12, h * 0.75, 1.25 * s);
+    treeSil(w * 0.9, h * 0.71, 1.05 * s);
+
+    // ground
+    const groundY = h * 0.8;
+    ctx.fillStyle = "#3b3628";
+    ctx.beginPath();
+    ctx.moveTo(-10, groundY);
+    ctx.quadraticCurveTo(w * 0.5, groundY - 26, w + 10, groundY + 4);
+    ctx.lineTo(w + 10, h + 10);
+    ctx.lineTo(-10, h + 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#4a4030";
+    ctx.beginPath();
+    ctx.moveTo(-10, groundY + 8);
+    ctx.quadraticCurveTo(w * 0.45, groundY - 6, w + 10, groundY + 22);
+    ctx.lineTo(w + 10, h + 10);
+    ctx.lineTo(-10, h + 10);
+    ctx.closePath();
+    ctx.fill();
+
+    // string lights
+    ctx.strokeStyle = "rgba(40,26,22,0.65)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-10, h * 0.09);
+    ctx.quadraticCurveTo(w * 0.5, h * 0.16, w + 10, h * 0.09);
+    ctx.stroke();
+    for (let i = 0; i < 12; i++) {
+      const p = i / 11;
+      const lx = -10 + p * (w + 20);
+      const ly = h * 0.09 + Math.sin(p * Math.PI) * h * 0.066;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const gl = ctx.createRadialGradient(lx, ly + 6, 0, lx, ly + 6, 16);
+      gl.addColorStop(0, "rgba(255,214,150,0.5)");
+      gl.addColorStop(1, "rgba(255,190,110,0)");
+      ctx.fillStyle = gl;
+      ctx.fillRect(lx - 16, ly - 10, 32, 32);
+      ctx.restore();
+      const on = Math.sin(t * 1.6 + i * 1.3) > -0.2;
+      if (on) {
+        ctx.fillStyle = "rgba(255,222,160,0.95)";
+        ell(ctx, lx, ly + 7, 3.2, 4.6);
+        ctx.fill();
+      }
+    }
+
+    const feet = h * 0.86;
+    this.drawTitleCast(ctx, cx, feet, s, t);
+
+    // title type
+    const size = clamp(w * 0.135, 40, 96);
+    wordmark(ctx, cx, h * 0.185, "FORTY-ONE", "CANDLES", size);
+    text(ctx, "KARI'S BIRTHDAY ROUNDUP", cx, h * 0.3, clamp(w * 0.033, 11, 17), "#f2d9ab", {
+      align: "center",
+      weight: 700,
+      stroke: "rgba(50,28,20,0.5)",
+      strokeWidth: 3,
+    });
+    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, h * 0.33, clamp(w * 0.026, 9, 13), "rgba(255,236,204,0.68)", {
+      align: "center",
+      weight: 600,
+    });
+
+    // tap prompt
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.6);
+    const pw = Math.min(230, w * 0.62);
+    ctx.save();
+    ctx.globalAlpha = 0.72 + pulse * 0.28;
+    ctx.fillStyle = "rgba(37,25,20,0.72)";
+    rrect(ctx, cx - pw / 2, h * 0.365, pw, 46, 23);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,224,168,0.6)";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    text(ctx, "TAP TO BEGIN", cx, h * 0.365 + 23, 13, "#ffeecd", { align: "center", weight: 700 });
+    ctx.restore();
+    text(ctx, "sound on for the full parade", cx, h * 0.365 + 58, 9.5, "rgba(255,240,214,0.78)", {
+      align: "center",
+      weight: 500,
+      stroke: "rgba(58,34,28,0.55)",
+      strokeWidth: 2.5,
+    });
+
+    // drifting leaves
+    if (this.sparks.length < 26 && Math.random() < 0.5) {
+      this.sparks.push({
+        x: Math.random() * w,
+        y: -20,
+        vx: -12 - Math.random() * 20,
+        vy: 26 + Math.random() * 22,
+        life: 9,
+        max: 9,
+        size: 3 + Math.random() * 3,
+        color: ["#d99a46", "#c7793d", "#b0863a", "#e0b155"][Math.floor(Math.random() * 4)],
+        kind: "leaf",
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 2,
+        grav: 0,
+        drag: 0,
+      });
+    }
+    this.drawScreenParticles(ctx);
+  }
+
+  private drawTitleCast(ctx: CanvasRenderingContext2D, cx: number, feet: number, s: number, t: number) {
+    const cs = 2.0 * s;
+    // hens behind, on the fence rail
+    ctx.strokeStyle = "rgba(30,22,16,0.5)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 200 * s, feet + 104 * s);
+    ctx.lineTo(cx + 200 * s, feet + 104 * s);
+    ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      const hx = cx + (i - 4) * 40 * s;
+      drawChicken(ctx, {
+        x: hx,
+        y: feet + 100 * s,
+        t: t + i,
+        color: CHICKEN_COLORS[i],
+        phase: t * 3 + i,
+        facing: i % 2 ? "left" : "right",
+        walking: false,
+        fleeing: false,
+        pecking: true,
+        scale: 0.9 * s,
+      });
+    }
+
+    // the cats’ row
+    const cats: Array<{ k: CatKind; n: string }> = [
+      { k: "orange", n: "Garfield" },
+      { k: "tuxedo", n: "Charles" },
+      { k: "calico", n: "Pheoby" },
+      { k: "persian", n: "Frank" },
+      { k: "tuxedo", n: "Max" },
+      { k: "gray", n: "Ella" },
+      { k: "calico", n: "Pree Pree" },
+    ];
+    cats.forEach((c, i) => {
+      drawCat(ctx, {
+        x: cx + (i - 3) * 44 * s,
+        y: feet + 58 * s,
+        t: t + i * 0.4,
+        kind: c.k,
+        name: c.n,
+        facing: "left",
+        sitting: true,
+        scale: (c.n === "Pree Pree" ? 0.8 : 1.15) * s,
+        blink: Math.sin(t * 1.4 + i) > 0.97,
+      });
+    });
+
+    drawKari(ctx, {
+      x: cx - 44 * s,
+      y: feet,
+      facing: "down",
+      phase: 0,
+      moving: false,
+      t,
+      scale: cs,
+      happy: true,
+      blink: false,
+    });
+    drawEric(ctx, { x: cx + 54 * s, y: feet, t, facing: "down", apron: true, scale: cs * 1.02 });
+    heart(ctx, cx + 8 * s, feet - 128 * s, 16 * s, "#e58c8c");
+    drawDog(ctx, {
+      x: cx - 150 * s,
+      y: feet + 42 * s,
+      t,
+      facing: "right",
+      sitting: true,
+      scale: 1.55 * s,
+      panting: true,
+      partyHat: true,
+    });
+  }
+
+  /** Only used by ?scene=… during development and for screenshots. */
+  debugScene(mode: string) {
+    if (mode === "title") {
+      this.mode = "title";
+      return;
+    }
+    this.resetRun();
+    this.mode = "play";
+    if (mode === "hens") {
+      this.kari.x = 1210;
+      this.kari.y = 1250;
+      this.belma.x = 1148;
+      this.belma.y = 1198;
+      this.cam = { x: 1240, y: 1230, zoom: this.cam.zoom };
+    } else if (mode === "garden") {
+      this.kari.x = 420;
+      this.kari.y = 840;
+      this.belma.x = 380;
+      this.belma.y = 800;
+      this.cam = { x: 400, y: 740, zoom: this.cam.zoom };
+    } else if (mode === "pond") {
+      this.kari.x = 900;
+      this.kari.y = 1320;
+      this.belma.x = 860;
+      this.belma.y = 1280;
+      this.cam = { x: 820, y: 1240, zoom: this.cam.zoom };
+    } else if (mode === "cats") {
+      this.cats.forEach((c) => this.joinCat(c));
+      this.kari.x = 900;
+      this.kari.y = 840;
+      this.belma.x = 850;
+      this.belma.y = 810;
+      this.cam = { x: 900, y: 790, zoom: this.cam.zoom };
+    } else if (mode === "finale" || mode === "end") {
+      this.cats.forEach((c) => this.joinCat(c));
+      this.hens.forEach((h) => (h.state = "cooped"));
+      this.allGathered = true;
+      this.clock = 18 * 60;
+      this.startFinale();
+      this.dialog = null;
+      this.finale.phase = "blow";
+      if (mode === "end") {
+        this.finale.candles = 0;
+        this.finale.phase = "cheer";
+        this.elapsed = 512;
+        this.clock = 17 * 60 + 43;
+        this.startEnd();
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Particles, ambience & sounds                                        */
+  /* ------------------------------------------------------------------ */
+
+  private pushP(p: P) {
+    if (this.parts.length > 460) this.parts.shift();
+    this.parts.push(p);
+  }
+
+  private pushSpark(p: P) {
+    if (this.sparks.length > 260) this.sparks.shift();
+    this.sparks.push(p);
+  }
+
+  private addDust(x: number, y: number, n: number, color = "rgba(225,208,170,0.65)") {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * TAU;
+      this.pushP({
+        x,
+        y,
+        vx: Math.cos(a) * (10 + Math.random() * 24),
+        vy: Math.sin(a) * 8 - 8 - Math.random() * 10,
+        life: 0.5 + Math.random() * 0.4,
+        max: 0.9,
+        size: 1.6 + Math.random() * 2.4,
+        color,
+        kind: "dot",
+        rot: 0,
+        vr: 0,
+        grav: -6,
+        drag: 2.4,
+      });
+    }
+  }
+
+  private addHearts(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      this.pushP({
+        x: x + (Math.random() - 0.5) * 26,
+        y: y + (Math.random() - 0.5) * 10,
+        vx: (Math.random() - 0.5) * 26,
+        vy: -28 - Math.random() * 26,
+        life: 0.9 + Math.random() * 0.5,
+        max: 1.4,
+        size: 4 + Math.random() * 4,
+        color: i % 2 ? "#e58c8c" : "#f2b9ac",
+        kind: "heart",
+        rot: (Math.random() - 0.5) * 0.4,
+        vr: (Math.random() - 0.5) * 2,
+        grav: 12,
+        drag: 1.2,
+      });
+    }
+  }
+
+  private addFeathers(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      this.pushP({
+        x,
+        y: y - 12,
+        vx: (Math.random() - 0.5) * 40,
+        vy: -18 - Math.random() * 24,
+        life: 1.6 + Math.random(),
+        max: 2.6,
+        size: 3 + Math.random() * 3,
+        color: "rgba(250,242,225,0.9)",
+        kind: "feather",
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 3,
+        grav: 14,
+        drag: 1.4,
+      });
+    }
+  }
+
+  private addSmoke(x: number, y: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      this.pushP({
+        x: x + (Math.random() - 0.5) * 10,
+        y,
+        vx: (Math.random() - 0.5) * 12,
+        vy: -14 - Math.random() * 14,
+        life: 1.2 + Math.random() * 0.8,
+        max: 2,
+        size: 3 + Math.random() * 4,
+        color: "rgba(225,218,205,0.4)",
+        kind: "smoke",
+        rot: 0,
+        vr: 0,
+        grav: -4,
+        drag: 0.7,
+      });
+    }
+  }
+
+  private addConfetti(x: number, y: number, spread = 1, screen = false) {
+    const colors = ["#e8c46b", "#c4694a", "#8fa387", "#d9a0b4", "#f2e3c6", "#7f9ac0"];
+    const p: P = {
+      x: x + (Math.random() - 0.5) * 120 * spread,
+      y: y + (Math.random() - 0.5) * 20,
+      vx: (Math.random() - 0.5) * 120 * spread,
+      vy: screen ? 10 + Math.random() * 40 : 30 + Math.random() * 80,
+      life: 3 + Math.random() * 2.4,
+      max: 5.4,
+      size: 4 + Math.random() * 4,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      kind: "confetti",
+      rot: Math.random() * TAU,
+      vr: (Math.random() - 0.5) * 9,
+      grav: screen ? 34 : 26,
+      drag: 0.8,
+    };
+    if (screen) this.pushSpark(p);
+    else this.pushP(p);
+  }
+
+  private addFloater(x: number, y: number, txt: string, color: string, size: number) {
+    this.floats.push({ x, y, text: txt, life: 1.8, max: 1.8, color, size });
+  }
+
+  private updateParticles(dt: number) {
+    for (const p of this.parts) {
+      p.life -= dt;
+      p.vy += p.grav * dt;
+      const drag = Math.exp(-p.drag * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+    }
+    if (this.parts.length > 0) this.parts = this.parts.filter((p) => p.life > 0);
+    for (const f of this.floats) {
+      f.life -= dt;
+      f.y -= 24 * dt;
+    }
+    if (this.floats.length > 0) this.floats = this.floats.filter((f) => f.life > 0);
+    for (const r of this.rings) r.t += dt;
+    if (this.rings.length > 0) this.rings = this.rings.filter((r) => r.t < r.max);
+  }
+
+  private updateSparks(dt: number) {
+    for (const p of this.sparks) {
+      p.life -= dt;
+      p.vy += p.grav * dt;
+      const drag = Math.exp(-p.drag * dt);
+      p.vx *= drag;
+      p.vy *= drag;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vr * dt;
+      if (p.kind === "leaf") p.x += Math.sin(p.life * 2 + p.rot) * 6 * dt;
+    }
+    if (this.sparks.length > 0) this.sparks = this.sparks.filter((p) => p.life > 0);
+  }
+
+  private updateAmbient(dt: number) {
+    if (this.mode !== "play") return;
+    this.leafT -= dt;
+    if (this.leafT <= 0) {
+      this.leafT = 0.45 + Math.random() * 0.65;
+      const spanW = this.w / this.cam.zoom;
+      const spanH = this.h / this.cam.zoom;
+      this.pushP({
+        x: this.cam.x + (Math.random() - 0.5) * spanW,
+        y: this.cam.y - spanH * 0.55,
+        vx: -16 - Math.random() * 22,
+        vy: 18 + Math.random() * 22,
+        life: 7,
+        max: 7,
+        size: 2.6 + Math.random() * 2,
+        color: ["#c7793d", "#d99a46", "#b0863a", "#e0b155"][Math.floor(Math.random() * 4)],
+        kind: "leaf",
+        rot: Math.random() * TAU,
+        vr: (Math.random() - 0.5) * 3,
+        grav: 3,
+        drag: 0.15,
+      });
+    }
+
+    this.smokeT -= dt;
+    if (this.smokeT <= 0) {
+      this.smokeT = 0.6;
+      this.addSmoke(513, 84, 1);
+    }
+
+    const evening = clamp((this.clock - (16 * 60 + 50)) / 95, 0, 1);
+    if (evening > 0.3 && this.parts.filter((p) => p.kind === "spark").length < 24 && Math.random() < 0.25) {
+      this.pushP({
+        x: this.cam.x + (Math.random() - 0.5) * (this.w / this.cam.zoom),
+        y: this.cam.y + (Math.random() - 0.5) * (this.h / this.cam.zoom),
+        vx: (Math.random() - 0.5) * 14,
+        vy: -6 - Math.random() * 10,
+        life: 3 + Math.random() * 3,
+        max: 6,
+        size: 1.4 + Math.random() * 1.6,
+        color: "#ffe6a0",
+        kind: "spark",
+        rot: 0,
+        vr: 0,
+        grav: 0,
+        drag: 0.2,
+      });
+    }
+  }
+
+  private launchFirework() {
+    const x = this.w * (0.16 + Math.random() * 0.68);
+    const y = this.h * (0.1 + Math.random() * 0.28);
+    const colors = ["#ffd98a", "#ff9d8a", "#a8c8ff", "#c9a8ff", "#f7e6b0"];
+    const col = colors[Math.floor(Math.random() * colors.length)];
+    this.audio.firework();
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * TAU + Math.random() * 0.1;
+      const sp = 60 + Math.random() * 120;
+      this.pushSpark({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1.1 + Math.random() * 0.9,
+        max: 2,
+        size: 1.4 + Math.random() * 2,
+        color: col,
+        kind: "star",
+        rot: Math.random() * TAU,
+        vr: 0,
+        grav: 36,
+        drag: 1.3,
+      });
+    }
+  }
+
+  private drawScreenParticles(ctx: CanvasRenderingContext2D) {
+    for (const p of this.sparks) {
+      const a = clamp(p.life / p.max, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      if (p.kind === "star" || p.kind === "spark") {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size, 0, TAU);
+        ctx.fill();
+      } else if (p.kind === "confetti") {
+        ctx.fillStyle = p.color;
+        rrect(ctx, -p.size / 2, -p.size / 4, p.size, p.size / 2, 1.2);
+        ctx.fill();
+      } else if (p.kind === "heart") {
+        heart(ctx, 0, 0, p.size, p.color);
+      } else {
+        ctx.fillStyle = p.color;
+        ell(ctx, 0, 0, p.size, p.size * 0.45);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+  }
+}

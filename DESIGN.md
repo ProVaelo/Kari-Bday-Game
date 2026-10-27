@@ -1,0 +1,336 @@
+# Forty-One Candles — Design Bible
+
+> **Logline.** It's November 2nd, Kari turns 41, and Eric has a surprise dinner
+> planned for six o'clock. All seven cats are missing and nine hens are loose in
+> the barnyard. Round up the whole ridiculous family before the candles are lit.
+
+**Fantasy:** "I am the calm center of a chaotic, loving household, and I can
+gather every last creature with patience, snacks, and a very good dog."
+
+**Tone:** warm, funny, autumnal, zero combat, zero fail states.
+**Session:** 6–12 minutes, one sitting, replayable for a faster round.
+**Platform:** Android first (installable PWA, fullscreen, offline, haptics).
+Also plays on desktop with keyboard.
+
+---
+
+## 1. Story
+
+### Prologue — 4:12 PM
+
+Kari comes out onto the porch. The cake is under a silver dome, bunting is up,
+and Eric is pretending everything is under control. It is not:
+
+- The cats are scattered across the homestead.
+- All nine hens are out of the coop.
+- Belma is wearing her guilty face.
+
+Eric confesses: the coop gate was open, Belma was "helping", and the cats took
+the opportunity. He can hold the kitchen, but he can't hold the whole farm.
+
+The party is at six. No lectures, no panic — Kari rolls up her cardigan sleeves
+and starts walking.
+
+### Act 2 — The roundup
+
+A single continuous playable space. Kari gathers the seven cats at their own
+pace, then drives the flock home with Belma. Every animal has an opinion:
+
+- Garfield will not move without lasagna.
+- Pheoby will not descend from the fence for anything less than the feather wand.
+- The tuxedo brothers must be called together or not at all.
+- Ella trusts slow feet only.
+- Pree Pree is a rumour in the reeds until you stand perfectly still.
+- Frank requires exactly three pets. He is counting.
+
+Belma redeems herself in the barnyard, driving the hens toward the gate with
+the enthusiasm of a dog who has been waiting all day for a job.
+
+### Act 3 — Six o'clock
+
+The cake comes out. Forty-one candles is objectively too many. Eric admits he
+counted twice. Kari makes a wish (hold), then blows out all forty-one (tap,
+tap, tap). Fireworks, confetti, and a group photo with every cat, every hen,
+one good dog and one very relieved boyfriend.
+
+### Epilogue
+
+A birthday-card end screen: the photo, the time she finished, pets given, best
+round. The guests (Maya, Kari's oldest friend, and Len, Eric's dad) are finally
+allowed in — they appear only as voices through the door, which keeps the
+spotlight on the household.
+
+---
+
+## 2. Plots & character arcs
+
+| Character | Want | Obstacle | Resolution |
+| --- | --- | --- | --- |
+| **Kari** | A quiet birthday; secretly, everyone she loves in one place | Her family is a small zoo | She gets the photo she didn't ask for |
+| **Eric** | Pull off the surprise dinner | The farm is eating his plan | He stops apologising and lights the candles |
+| **Belma** | To be helpful | Her kind of help opens gates | She becomes the official herder, wearing a party hat |
+| **Garfield** | Lasagna | Everything else | Eats, then graciously joins the parade |
+| **Frank** | Exactly three pets | Two are never enough; four is insulting | Achieves pet equilibrium |
+| **Pheoby** | To be admired, not carried | Dignity | Descends the fence like a queen |
+| **Charles & Max** | To stay together | They bolt when crowded | Called as a pair |
+| **Ella** | To feel safe | Fast feet | Learns Kari's slow walk |
+| **Pree Pree** | To not be perceived | Being tiny | Peek, then parade |
+| **The nine hens** | Snacks and gossip | A dog with a job | Home before six |
+
+### The hen roster
+
+Henrietta (ringleader), Nugget (loud), Biscuit (always underfoot), Pip
+(smallest), Dumpling (round), Maple (golden), Cheddar (orange), Waffles
+(speckled), Clucks-a-Lot (does exactly that). They are drawn with nine distinct
+plumages and a shared flocking brain.
+
+---
+
+## 3. Character bible
+
+### Kari — player character
+- **Look:** thin, dirty blonde hair in a loose bun, side-swept fringe, rust
+  cardigan over a cream blouse, jeans, brown boots, small gold necklace.
+- **Read at 80px:** warm silhouette, gold hair mass, rust shoulders.
+- **Animation:** 4-direction walk with leg/arm swing, head bob, hair sway,
+  blink, hug/wave, carrying pose (lasagna or wand in hand).
+- **Voice:** dry, affectionate, unflappable. Never scolds the animals.
+
+### Eric — partner, cake guardian
+- **Look:** tall, medium build, brown hair, olive sweater, flour-dusted cream
+  apron, jeans. Warm brown eyes.
+- **Animation:** weight shift, arm sway, occasional wave, cooking mime.
+- **Role:** tutorial voice, progress check, finale host.
+
+### Belma — brindle Mountain Cur
+- **Look:** warm brown brindle coat with dark tiger stripes over body, haunches
+  and shoulder, tan legs and cheeks, white chest, blaze, paws and tail tip;
+  long floppy ears that swing when she trots; red polka-dot bandana; party hat
+  in the finale.
+- **Animation:** trot with fast tail wag, sit, sniff, bark, pant, herd (ears
+  back, low run), guilty face (unchanged, but you know).
+- **Gameplay:** follows Kari, barks, and on CALL in the barnyard becomes a
+  second herding force that drives the flock toward the coop gate.
+
+### The seven cats
+| Cat | Coat | Build | Signature |
+| --- | --- | --- | --- |
+| Garfield | orange tabby, cream chest | big, heavy | sleeps on the sun-warm flagstone; Zzz particles |
+| Charles | black-and-white tuxedo | lean | plays tag with Max; white blaze and socks |
+| Max | black-and-white tuxedo | lean | same, different rng patches |
+| Pree Pree | tri-colour calico | tiny (0.72×) | only eyes and rustling reeds until she trusts you |
+| Pheoby | tri-colour calico | tall, elegant | sits on the garden fence, tail flick, slow blink |
+| Ella | gray with white socks | slim | skittish, flees fast movement |
+| Frank | cream Persian | round, fluffy | flat face, grumpy brows, purr meter |
+
+All cats share one rig: body, haunch, four legs, swishing tail, head, ears,
+whiskers, mood eyes. Pattern, scale, fur length and behaviour are parameters.
+
+### Other characters (world flavour)
+- **Maya** and **Len** — the guests; heard through the door at the finale.
+- **Pip** — a frog on the pond rock, resplendent, unhelpful.
+- **A pair of bluebirds** and the laundry line; **butterflies** over the flowers.
+- The homestead itself is a character: creaking porch, chimney smoke, golden hour.
+
+---
+
+## 4. The homestead
+
+A single 2000 × 1500 world, hand-painted once into an offscreen canvas.
+
+| Zone | Landmarks | Gameplay |
+| --- | --- | --- |
+| **Porch & cottage** | bench, cake table, cloche, wreath, bunting, Belma's doghouse, mailbox | Frank, lasagna, Eric, finale |
+| **Garden** | three crop beds, birdbath, wheelbarrow, sunflowers, flagstone | Garfield's sunspot, Pheoby's fence |
+| **Meadow** | oak with a rope swing, tall grass, wildflowers, mushrooms, log | Charles & Max, Ella, butterflies |
+| **Barn** | red barn, hayloft, hay bales, straw, weathervane | feather wand, chicken yard |
+| **Paddock & coop** | henhouse, ramp, feeder, nest boxes, open gate | the nine-hen herding puzzle |
+| **Pond** | 500px pond, lily pads, reeds, rocks, frog, willow shade | Pree Pree's hiding place |
+
+**Time of day** is a soft clock: 4:12 PM at the start, climbing about a game
+minute every 3.4 seconds. Warm afternoon light slowly turns to gold and then
+dusk-blue, with window glow and fireflies. It is atmosphere and a gentle nudge,
+never a fail timer.
+
+**Wayfinding:** a compass pill points to the nearest unfinished objective with a
+distance in metres; wild cats get a dashed gold ring; the coop gate glows; light
+bubbles above each cat hint at what it wants; Eric repeats gentle directions.
+
+---
+
+## 5. Game design
+
+### Core loop
+1. Read the compass / follow a hint.
+2. Walk to a cat or the barnyard.
+3. Solve that character's small social puzzle with DO or CALL.
+4. Watch them join the parade (heart burst, chime, haptic).
+5. Repeat; then herd the hens; then get to the cake.
+
+### Verbs
+- **Move** — analog, 8-directional, acceleration-based.
+- **DO** — contextual: take, pet, feed, lure, talk, shoo, wave.
+- **CALL** — "pspsps" ring for cats; in the barnyard, sends Belma to herd.
+- **Tap** — advance dialogue, blow out candles, replay.
+
+### The cat puzzles (teach → test → twist)
+1. **Garfield:** fetch lasagna → feed. Teaches items.
+2. **Frank:** three pets. Teaches repeated interaction.
+3. **Charles & Max:** position both inside the call ring. Teaches the CALL tool.
+4. **Ella:** approach at low speed. Teaches analog movement (no extra button).
+5. **Pree Pree:** stand still inside the reeds for 1.5s. Inverts the "approach"
+   instinct.
+6. **Pheoby:** find the wand, then call. Teaches item + tool combination.
+
+Each has a one-line hint bubble, a toast when first approached, and a fallback
+line if you press DO without the right tool.
+
+### Herding
+Nine hens share a flocking brain: cohesion, separation, flee-from-Kari and
+flee-from-Belma, plus a gentle "gate gravity" while Belma is working. The coop
+gate is a real gap in a solid fence, so the flock slides along the fence into it.
+Belma is the pressure valve: with a 6-second cooldown, she runs behind the flock
+and pushes it home. It is impossible to lose a hen permanently — they only
+wander, and never more than a few hundred units from the yard.
+
+### Rules (final)
+1. The goal is to gather **7 cats** and **9 cooped hens**, then reach the cake.
+2. Cats join by being understood, not caught. Each has one specific trigger.
+3. Loose hens never leave the barnyard area; steers them through the west gate.
+4. CALL sends Belma only when loose hens are nearby; otherwise it calls cats.
+5. No health, no damage, no losing. The clock is flavour, not a deadline.
+6. The finale is available only when all 16 animals are gathered.
+7. The wish requires a **hold**; the candles require **rapid taps**. Missing
+   either simply waits for you.
+8. A round is scored by completion time; the best time is stored locally.
+9. Pausing (?) freezes the simulation; audio can be muted at any time.
+
+### Pacing
+| Minute | Beat |
+| --- | --- |
+| 0:00 | Intro on the porch: Eric, Belma, the problem |
+| 0:30 | First cat (Garfield or Frank) within sight of the porch |
+| 2:00 | Meadow opens: the brothers and Ella |
+| 3:30 | Wand found; Pheoby; the pond reeds |
+| 5:00 | Barnyard: Belma's herding turn |
+| 7:00 | Last cat; "everyone's here" fanfare; cake appears |
+| 8:00 | Finale, wish, 41 candles, fireworks, photo |
+
+### Feedback & juice
+- Every join: chime arpeggio, hearts, floating name, 12 ms haptic.
+- Every hen: cluck, feathers, dust, "Nugget is home!" and a milestone toast.
+- Max 3 concurrent systems (movement, hint toast, compass); no modal spam.
+- The camera eases at 5.2/s, with a small shake on barks and fireworks.
+
+---
+
+## 6. Movement & animation
+
+All characters are procedural canvas vectors — no sprite sheets.
+
+- **Kari:** velocity-driven, 214 u/s; step cadence tied to distance; 13 u
+  collision radius; walk cycle swings legs ±7°, arms counter-swing, body bobs
+  1.8 px, hair lags with a sine; blinks every 2–5 s; 4-direction rig with a
+  dedicated profile head.
+- **Cats:** position-follow a breadcrumb trail 3 points behind the cat ahead,
+  with a lateral fan so the parade doesn't stack. Slow cats (Garfield, Frank)
+  run at 58–62% speed and get a catch-up boost past 420 u. Wild cats use tiny
+  wander targets; Ella's flee is a 190 u/s bolt; the brothers scatter inside
+  74 u.
+- **Hens:** wander at 30 u/s, flee at 126 u/s, accelerate into turns, bob and
+  peck, flap while fleeing, lay dust puffs.
+- **Belma:** spring-follow at 44–66 u away; herd mode at 252 u/s with ears back
+  and a bark every few seconds.
+- **Environment:** pond shimmer, chimney smoke, falling leaves, 5 butterflies,
+  dusk fireflies, drifting cloud shadows, grain overlay.
+- **Camera:** follows with exponential smoothing and clamps to world bounds;
+  zooms from `max(h/720, w/1000)` so phones and desktops frame similarly.
+- **Finale:** a dedicated screen-space tableau (not the live world) so the party
+  is always composed correctly on any aspect ratio.
+
+---
+
+## 7. Visual direction
+
+**Palette** — autumn homestead: sage and olive grass, terracotta roof and barn,
+butter-yellow coop, cream and parchment, dusty rose, antique gold, dusk violet.
+Characters use one saturated accent each (Kari rust, Eric olive, Belma berry).
+
+**Type** — *Fraunces* for the wordmark and hand-painted signs; *Nunito* for UI,
+dialogue and numbers. Both self-hosted (OFL) so the game looks identical offline
+on Android and desktop.
+
+**Rules**
+- Soft outlines (`rgba(58,38,28,0.55)`) at 1–1.5 px, never pure black.
+- Highlights come from the top-left; shadows are warm, not gray.
+- Rounded silhouettes, oversized heads on animals, readable at 60 px.
+- Text always sits on a translucent panel or gets a dark stroke for contrast.
+- Every screen has a warm light source: sun, window, candle, fireworks.
+
+**UI** — cream pills on cocoa glass, gold accents, rust primary action, cream
+secondary. Large touch targets (44–56 px radius), labels under buttons, icons
+for cats, hens, paw, wand, lasagna, cake, sound, help.
+
+---
+
+## 8. Audio
+
+A tiny WebAudio synth, no files:
+
+- **Music:** 8-bar 3/4 waltz at ~83 BPM, music-box triangle melody over
+  Cmaj7–Am7–Fmaj7–G pads, upright bass on beat one, brushed shaker on three,
+  feedback delay for air. Fades in only after the first tap.
+- **SFX:** meow (two-stage glide + vibrato), purr, cluck, feather flap, bark,
+  pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, candle puff,
+  firework crackle, fanfare.
+- **Mix:** master 0.55, music 0.30, SFX 0.85; mute persists in localStorage.
+
+---
+
+## 9. Onboarding & UX
+
+- Title card states the date, the place and the promise; one tap starts.
+- Five-line intro establishes the goal, the cast, and Belma's guilt.
+- First hint fires within 240 u of any wild cat; the compass always points at
+  the nearest unfinished thing.
+- Help (?) lists all seven cat quirks and the hen rule in one scroll-less card.
+- No fail state, no timer pressure; the clock only changes the light.
+- Everything is reachable with one thumb; the left 58% is the joystick zone and
+  the right side holds the two action buttons.
+
+---
+
+## 10. Technical notes
+
+- **Engine:** Canvas 2D, ~3.5k lines of TypeScript, fixed max-dt step, one
+  render pass. No game framework.
+- **World:** painted to a 1.6× offscreen canvas at boot, then blitted; dynamic
+  overlays (water, smoke, leaves, particles) run per frame.
+- **Collision:** circle-vs-AABB push-out plus an ellipse pond; the same routine
+  serves Kari, cats, hens and Belma.
+- **Followers:** a breadcrumb trail of Kari's positions; each cat claims a slot.
+- **Persistence:** best round time only (`localStorage`).
+- **PWA:** manifest, maskable icons, service worker with stale-while-revalidate
+  runtime caching; fullscreen, no zoom, no scroll, haptics where supported.
+- **Build:** Vite + TypeScript strict; `npm run build`.
+
+---
+
+## 11. Accessibility
+
+- Colour is never the only signal: icons + labels + shapes.
+- Text is 10–16 px with high-contrast strokes; UI scales with the viewport.
+- Mute is one tap and remembered; haptics are optional and short.
+- Controls support one-handed touch, keyboard, and any screen orientation.
+- Animations are gentle; the only rapid flashing is fireworks, confined to the
+  celebration screen.
+
+---
+
+## 12. What could come next
+
+- A photo-album screen that keeps each finished portrait.
+- A second day (Thanksgiving?) with new animal behaviours.
+- Herding combos: two dogs, one flock.
+- A "story mode" narration toggle for reading aloud to kids.
+- Optional real APK via Capacitor/Bubblewrap for Play Store distribution.
