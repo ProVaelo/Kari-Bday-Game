@@ -143,7 +143,12 @@ body and skull. Pattern, scale, fur length and behaviour are parameters.
 
 ## 4. The homestead
 
-A single 2000 × 1500 world, hand-painted once into an offscreen canvas.
+A single 2000 × 1500 world, hand-painted once into an offscreen canvas. The
+only live layer over it is the pair of hanging signs — *Kari's Kabin* on the
+barn batten and *Clucks Carlton* on the coop's ridge clamp — which are redrawn
+each frame so their boards can swing on their chains, catch the occasional
+gust (which widens the swing, adds a rattle and creaks if you are close to
+one), and settle dead level when reduced motion is on.
 
 | Zone | Landmarks | Gameplay |
 | --- | --- | --- |

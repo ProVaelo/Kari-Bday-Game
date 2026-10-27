@@ -477,6 +477,7 @@ export function buildWorldBase(): HTMLCanvasElement {
   drawHouse(ctx, rnd);
   drawBarn(ctx, rnd);
   drawCoop(ctx, rnd);
+  drawSignMounts(ctx);
   drawFences(ctx, rnd);
   for (const v of VEGETATION) if (!isBehindBuilding(v)) drawVeg(ctx, v, rndVeg);
   drawDetails(ctx, rnd);
@@ -1727,27 +1728,6 @@ function drawBarn(ctx: Ctx, rnd: () => number) {
   ctx.fillStyle = lg;
   ctx.fillRect(dx - 6, dy - 6, dw + 12, 15);
 
-  // hand-painted sign
-  ctx.fillStyle = "rgba(30,18,12,0.34)";
-  rrect(ctx, x + 234, y + 123, 118, 24, 3);
-  ctx.fill();
-  const sg = ctx.createLinearGradient(0, y + 120, 0, y + 144);
-  sg.addColorStop(0, "#f9efda");
-  sg.addColorStop(1, "#e2d3b2");
-  ctx.fillStyle = sg;
-  rrect(ctx, x + 232, y + 120, 118, 24, 3);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(122,86,52,0.4)";
-  ctx.lineWidth = 1;
-  rrect(ctx, x + 234.5, y + 122.5, 113, 19, 2);
-  ctx.stroke();
-  ctx.save();
-  ctx.fillStyle = "#5f3226";
-  ctx.textAlign = "center";
-  ctx.font = "600 11px Fraunces, Georgia, serif";
-  ctx.fillText("THE BARN", x + 291, y + 137);
-  ctx.restore();
-
   // side hay door
   ctx.fillStyle = "rgba(30,18,12,0.3)";
   rrect(ctx, x + 42, y + 178, 74, 88, 3);
@@ -2014,27 +1994,6 @@ function drawCoop(ctx: Ctx, rnd: () => number) {
   rampPath();
   ctx.stroke();
 
-  // sign over the door
-  ctx.fillStyle = "rgba(30,18,12,0.32)";
-  rrect(ctx, x + 98, y + 88, 82, 26, 4);
-  ctx.fill();
-  const csg = ctx.createLinearGradient(0, y + 86, 0, y + 112);
-  csg.addColorStop(0, "#f9efda");
-  csg.addColorStop(1, "#e0d1ae");
-  ctx.fillStyle = csg;
-  rrect(ctx, x + 96, y + 86, 82, 26, 4);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(122,86,52,0.4)";
-  ctx.lineWidth = 1;
-  rrect(ctx, x + 98.5, y + 88.5, 77, 21, 3);
-  ctx.stroke();
-  ctx.save();
-  ctx.fillStyle = "#5c4326";
-  ctx.textAlign = "center";
-  ctx.font = "600 11px Fraunces, Georgia, serif";
-  ctx.fillText("9 BIRDS", x + 137, y + 103);
-  ctx.restore();
-
   // feeder: a shallow pan of scratch
   softShadow(ctx, 1561, 1305, 20, 7, 0.24);
   const fpan = ctx.createLinearGradient(0, 1292, 0, 1307);
@@ -2122,6 +2081,179 @@ function drawCoop(ctx: Ctx, rnd: () => number) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Hanging signs: the boards swing, the ironwork does not.             */
+/* ------------------------------------------------------------------ */
+
+export type HangingSign = {
+  text: string;
+  /** board's top-left corner at rest, in world space */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** type size inside the board */
+  size: number;
+  /** radians of swing either side of level */
+  sway: number;
+  phase: number;
+  /**
+   * Where the chains hang from. The barn has flat siding above its doors, so
+   * the board swings from a batten. The coop's roof curves away to within a
+   * few pixels of the board at its corners, so that board hangs from a clamp
+   * over the ridge and its chains splay out to the corners.
+   */
+  mount: "batten" | "ridge";
+};
+
+export const SIGNS: HangingSign[] = [
+  {
+    text: "KARI'S KABIN",
+    x: BARN.x + 232,
+    // low enough that the batten clears the barn window above the doors
+    y: BARN.y + 142,
+    w: 118,
+    h: 24,
+    size: 11,
+    sway: 0.016,
+    phase: 0.4,
+    mount: "batten",
+  },
+  {
+    text: "CLUCKS CARLTON",
+    x: HENHOUSE.x + 53,
+    y: HENHOUSE.y + 26,
+    w: 112,
+    h: 22,
+    size: 10,
+    sway: 0.03,
+    phase: 2.1,
+    mount: "ridge",
+  },
+];
+
+const SIGN_EYE = 14; // each chain's inset from the board's edge, along the top
+
+/** Chain tops in world space, for a sign whose board runs x..x+w at y. */
+function signAnchors(s: HangingSign) {
+  const px = s.x + s.w / 2;
+  if (s.mount === "batten") {
+    return { px, py: s.y, top: s.w / 2 - SIGN_EYE, corner: s.w / 2 - SIGN_EYE, ay: s.y - 19 };
+  }
+  // a narrow clamp over the ridge, with the chains splaying out to the corners
+  return { px, py: s.y, top: 18, corner: s.w / 2 - SIGN_EYE, ay: s.y - 11 };
+}
+
+/** Battens, clamps and eye bolts, baked in with the rest of the hardware. */
+function signMount(ctx: Ctx, s: HangingSign) {
+  const { px, ay } = signAnchors(s);
+  const eye = signAnchors(s).top;
+  ctx.save();
+  if (s.mount === "batten") {
+    const top = ay - 7;
+    ctx.fillStyle = "rgba(28,18,10,0.26)";
+    rrect(ctx, s.x - 4, top + 3, s.w + 8, 7, 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, top, 0, top + 7);
+    g.addColorStop(0, "#b58a58");
+    g.addColorStop(0.42, "#8f663c");
+    g.addColorStop(1, "#6d4c2b");
+    ctx.fillStyle = g;
+    rrect(ctx, s.x - 6, top, s.w + 12, 7, 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,236,196,0.24)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 4, top + 1.5);
+    ctx.lineTo(s.x + s.w + 4, top + 1.5);
+    ctx.stroke();
+  } else {
+    // iron clamp straddling the ridge
+    ctx.fillStyle = "rgba(28,18,10,0.3)";
+    rrect(ctx, px - 23, ay - 10, 48, 8, 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, ay - 11, 0, ay - 3);
+    g.addColorStop(0, "#5d564c");
+    g.addColorStop(0.5, "#464038");
+    g.addColorStop(1, "#332e28");
+    ctx.fillStyle = g;
+    rrect(ctx, px - 24, ay - 11, 48, 8, 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(236,224,200,0.22)";
+    ctx.fillRect(px - 21, ay - 10, 42, 1.2);
+  }
+  for (const ex of [px - eye, px + eye]) {
+    ctx.fillStyle = "#3f3a33";
+    ctx.beginPath();
+    ctx.arc(ex, ay, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(240,226,200,0.35)";
+    ctx.beginPath();
+    ctx.arc(ex - 0.8, ay - 0.8, 1, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawSignMounts(ctx: Ctx) {
+  for (const s of SIGNS) signMount(ctx, s);
+}
+
+function signBoard(ctx: Ctx, s: HangingSign) {
+  ctx.save();
+  ctx.fillStyle = "rgba(30,18,12,0.34)";
+  rrect(ctx, -s.w / 2 + 2, 3.5, s.w, s.h, 3);
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, 0, 0, s.h);
+  g.addColorStop(0, "#f9efda");
+  g.addColorStop(1, "#e0d1ae");
+  ctx.fillStyle = g;
+  rrect(ctx, -s.w / 2, 0, s.w, s.h, 3);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(122,86,52,0.42)";
+  ctx.lineWidth = 1;
+  rrect(ctx, -s.w / 2 + 2.5, 2.5, s.w - 5, s.h - 5, 2);
+  ctx.stroke();
+  ctx.fillStyle = "#5b3a25";
+  ctx.font = `600 ${s.size}px Fraunces, Georgia, serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(s.text, 0, s.h / 2 + 1);
+  ctx.restore();
+}
+
+/**
+ * Painted every frame instead of into the world cache so the boards can swing
+ * on their chains. `calm` drops to 0 when reduced motion is on; `wind` is the
+ * 0..1 gust envelope, which widens the swing and adds a faster rattle.
+ */
+export function drawHangingSigns(ctx: Ctx, t: number, calm = 1, wind = 0) {
+  for (const s of SIGNS) {
+    const swing = Math.sin(t * 0.8 + s.phase) * (1 + wind * 2.2);
+    const rattle = Math.sin(t * 3.3 + s.phase * 1.7) * 0.55 * wind;
+    const a = (swing + rattle) * s.sway * calm;
+    const { px, py, top, corner, ay } = signAnchors(s);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    ctx.save();
+    ctx.strokeStyle = "#403a33";
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+    ctx.setLineDash([2.4, 1.5]);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(px + side * top, ay);
+      ctx.lineTo(px + side * corner * cos, py + side * corner * sin);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.translate(px, py);
+    ctx.rotate(a);
+    signBoard(ctx, s);
+    ctx.restore();
+  }
+}
+
 function drawFences(ctx: Ctx, rnd: () => number) {
   // perimeter rail fence
   const top = 34;
@@ -2146,14 +2278,25 @@ function drawFences(ctx: Ctx, rnd: () => number) {
   for (let py = PADDOCK.y; py <= PADDOCK.y + PADDOCK.h; py += 38) {
     paddockPosts.push([PADDOCK.x, py], [PADDOCK.x + PADDOCK.w, py]);
   }
-  // skip posts in the gate gap
+  // The coop's hen door opens onto the paddock's north line, so that side
+  // gets a gateway in front of the ramp instead of rails running across it.
+  // The gap spans the two posts nearest the doorway, so the rails end on a
+  // standing post rather than in mid-air.
+  const doorFrom = HENHOUSE.x + 22;
+  const doorTo = HENHOUSE.x + 96;
+  const northXs = paddockPosts.filter(([, py]) => py === PADDOCK.y).map(([px]) => px);
+  const gapA = Math.max(...northXs.filter((px) => px < doorFrom));
+  const gapB = Math.min(...northXs.filter((px) => px > doorTo));
+  // skip posts in the gate gap and in the coop gateway
   for (const [px, py] of paddockPosts) {
     if (px < PADDOCK.x + 20 && py > GATE.y && py < GATE.y + GATE.h) continue;
+    if (py === PADDOCK.y && px > gapA && px < gapB) continue;
     fencePost(ctx, px, py + 1, 9, 7.5, px * 1.3 + py * 0.7);
   }
-  // paddock rails, west side split by the gate
+  // paddock rails, west side split by the gate, north side by the coop gateway
   for (const off of [-4.5, 6.5]) {
-    fenceRail(ctx, PADDOCK.x, PADDOCK.y + off, PADDOCK.x + PADDOCK.w, PADDOCK.y + off, 7, 521 + off);
+    fenceRail(ctx, PADDOCK.x, PADDOCK.y + off, gapA, PADDOCK.y + off, 7, 521 + off);
+    fenceRail(ctx, gapB, PADDOCK.y + off, PADDOCK.x + PADDOCK.w, PADDOCK.y + off, 7, 571 + off);
     fenceRail(
       ctx,
       PADDOCK.x,

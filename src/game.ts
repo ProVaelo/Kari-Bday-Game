@@ -312,6 +312,10 @@ export class Game {
   private inset = { top: 0, right: 0, bottom: 0, left: 0 };
   private reduceMotion = false;
   private haptics = true;
+  /** 0..1 wind envelope for the hanging signs. */
+  private gust = 0;
+  private gustT = 0;
+  private gustIn = 4 + Math.random() * 6;
   /** True once the player has touched the page — gates haptics on real input. */
   private interacted = false;
   private helpToggles: Array<{ x: number; y: number; w: number; h: number; key: "motion" | "haptics" }> = [];
@@ -581,6 +585,7 @@ export class Game {
     this.shake = Math.max(0, this.shake - dt * 3);
     this.updateParticles(dt);
     this.updateAmbient(dt);
+    this.updateWind(dt);
     this.updateSparks(dt);
 
     if (this.dialog) {
@@ -1202,6 +1207,9 @@ export class Game {
     }
     this.resolve(cat, 9);
     cat.moving = true;
+    // A cat that sat down at its slot stands back up as soon as it has to
+    // walk again — otherwise it slides along the ground still sitting.
+    cat.sitting = false;
     cat.facing = dx > 0 ? "right" : "left";
     cat.phase += dt * (6 + speed * 0.02);
 
@@ -1971,7 +1979,8 @@ export class Game {
             facing: cat.facing,
             walking: cat.moving,
             phase: cat.phase,
-            sitting: cat.sitting,
+            // a moving cat is always on its feet, even if it sat down at rest
+            sitting: cat.sitting && !cat.moving,
             scale: cat.scale,
             blink: cat.blink > 0,
             purr: cat.purr,
@@ -2110,6 +2119,7 @@ export class Game {
     this.worldTransform(ctx);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.worldBase, 0, 0, W.WORLD_W, W.WORLD_H);
+    W.drawHangingSigns(ctx, this.time, this.reduceMotion ? 0 : 1, this.reduceMotion ? 0 : this.gust);
     this.drawPondShimmer(ctx);
     this.drawWildRings(ctx);
     this.drawButterflies(ctx);
@@ -2178,7 +2188,8 @@ export class Game {
       const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
       if (d > 340) continue;
       const fade = clamp((340 - d) / 70, 0, 1);
-      const py = cat.y - (cat.sitting ? 60 : 46) * cat.scale + Math.sin(this.time * 2 + cat.phase) * 2.5;
+      const py =
+        cat.y - (cat.sitting && !cat.moving ? 60 : 46) * cat.scale + Math.sin(this.time * 2 + cat.phase) * 2.5;
       ctx.save();
       ctx.globalAlpha = fade;
       if (cat.key === "pree" && cat.hidden) {
@@ -3864,6 +3875,34 @@ export class Game {
       if (p.kind === "leaf") p.x += Math.sin(p.life * 2 + p.rot) * 6 * dt;
     }
     if (this.sparks.length > 0) this.sparks = this.sparks.filter((p) => p.life > 0);
+  }
+
+  /**
+   * Wind comes in gusts rather than on a metronome: every so often a stronger
+   * push rocks the hanging signs, and the nearest one creaks if Kari is close
+   * enough to hear it. The envelope eases in and out so the boards never jump.
+   */
+  private updateWind(dt: number) {
+    if (this.mode !== "play" || this.reduceMotion) {
+      this.gust = Math.max(0, this.gust - dt * 2.5);
+      return;
+    }
+    if (this.gustT > 0) {
+      this.gustT -= dt;
+    } else {
+      this.gustIn -= dt;
+      if (this.gustIn <= 0) {
+        this.gustT = 1.6 + Math.random() * 1.6;
+        this.gustIn = 9 + Math.random() * 14;
+        let near = Infinity;
+        for (const s of W.SIGNS) {
+          near = Math.min(near, Math.hypot(this.kari.x - (s.x + s.w / 2), this.kari.y - s.y));
+        }
+        if (near < 460) this.audio.creak(clamp(1 - near / 520, 0.35, 1));
+      }
+    }
+    const target = this.gustT > 0 ? 1 : 0;
+    this.gust += (target - this.gust) * Math.min(1, dt * (target > 0 ? 5.5 : 2.2));
   }
 
   private updateAmbient(dt: number) {
