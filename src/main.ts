@@ -32,11 +32,34 @@ async function boot() {
 
   const game = new Game(canvas, audio);
 
+  /**
+   * The page is edge-to-edge (viewport-fit=cover), so the HUD has to know how
+   * far the notch, rounded corners and home indicator intrude.
+   */
+  function safeInsets() {
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;pointer-events:none;" +
+      "padding-top:env(safe-area-inset-top);padding-right:env(safe-area-inset-right);" +
+      "padding-bottom:env(safe-area-inset-bottom);padding-left:env(safe-area-inset-left);";
+    document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    const px = (v: string) => Number.parseFloat(v) || 0;
+    const inset = {
+      top: px(cs.paddingTop),
+      right: px(cs.paddingRight),
+      bottom: px(cs.paddingBottom),
+      left: px(cs.paddingLeft),
+    };
+    probe.remove();
+    return inset;
+  }
+
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = window.innerWidth;
     const h = window.innerHeight;
-    game.resize(w, h, dpr);
+    game.resize(w, h, dpr, safeInsets());
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
   }

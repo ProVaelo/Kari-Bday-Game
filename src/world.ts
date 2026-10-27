@@ -463,16 +463,35 @@ export function buildWorldBase(): HTMLCanvasElement {
   ctx.scale(S, S);
   const rnd = mulberry32(4112);
 
+  // Vegetation has its own stream so the building textures keep the exact
+  // random sequence they were painted with, even though the draw order now
+  // depends on where each plant stands.
+  const rndVeg = mulberry32(7717);
+
   drawGround(ctx, rnd);
   drawPaths(ctx, rnd);
   drawPond(ctx, rnd);
   drawGarden(ctx, rnd);
+  drawTreeLine(ctx, rndVeg);
+  for (const v of VEGETATION) if (isBehindBuilding(v)) drawVeg(ctx, v, rndVeg);
   drawHouse(ctx, rnd);
   drawBarn(ctx, rnd);
   drawCoop(ctx, rnd);
   drawFences(ctx, rnd);
-  drawTrees(ctx, rnd);
+  for (const v of VEGETATION) if (!isBehindBuilding(v)) drawVeg(ctx, v, rndVeg);
   drawDetails(ctx, rnd);
+
+  if (import.meta.env.DEV) {
+    for (const v of VEGETATION) {
+      for (const b of BUILDING_RECTS) {
+        if (v.x > b.x - 8 && v.x < b.x + b.w + 8 && v.y > b.y && v.y < b.y + b.h) {
+          console.warn(
+            `world.ts: ${v.kind} at ${v.x},${v.y} stands inside a building footprint — move it clear so foliage never paints over a wall`,
+          );
+        }
+      }
+    }
+  }
 
   return c;
 }
@@ -2282,30 +2301,65 @@ function bush(ctx: Ctx, x: number, y: number, s: number, rnd: () => number) {
   }
 }
 
-function drawTrees(ctx: Ctx, rnd: () => number) {
-  const autumn = ["#c7793d", "#d99a46", "#b06a34", "#e0b155", "#9a8340"];
-  tree(ctx, 762, 216, 1.15, autumn, rnd);
-  tree(ctx, 1524, 252, 0.95, ["#d99a46", "#e0b155", "#c7793d", "#b0863a"], rnd);
-  tree(ctx, 1878, 684, 1.05, ["#b06a34", "#c7793d", "#a8622f", "#9a8340"], rnd);
-  tree(ctx, 1038, 1424, 0.9, ["#d99a46", "#c7793d", "#e0b155"], rnd);
-  // oak with swing
-  {
-    const { x, y } = OAK;
-    tree(ctx, x, y, 1.3, ["#d99a46", "#c7793d", "#b0863a", "#e0b155"], rnd);
-    // rope swing
-    ctx.strokeStyle = "#9a7a52";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x - 62, y - 108);
-    ctx.lineTo(x - 54, y - 24);
-    ctx.moveTo(x - 42, y - 108);
-    ctx.lineTo(x - 38, y - 26);
-    ctx.stroke();
-    ctx.fillStyle = "#8a6845";
-    rrect(ctx, x - 60, y - 28, 30, 8, 3);
-    ctx.fill();
+/**
+ * Standing scenery is data, not a fixed call order, so it can be painted in
+ * front of or behind the buildings it shares space with. Anything standing
+ * inside a building footprint is drawn before that building; everything else
+ * is drawn after, on top. Keep origins outside the building rects (the dev
+ * build warns when one is not).
+ */
+type Veg =
+  | { kind: "tree"; x: number; y: number; s: number; palette: string[]; swing?: boolean }
+  | { kind: "bush"; x: number; y: number; s: number };
+
+const BUILDING_RECTS: Rect[] = [HOUSE, BARN, HENHOUSE];
+
+const VEGETATION: Veg[] = [
+  { kind: "tree", x: 762, y: 216, s: 1.15, palette: ["#c7793d", "#d99a46", "#b06a34", "#e0b155", "#9a8340"] },
+  { kind: "tree", x: 1524, y: 252, s: 0.95, palette: ["#d99a46", "#e0b155", "#c7793d", "#b0863a"] },
+  { kind: "tree", x: 1878, y: 684, s: 1.05, palette: ["#b06a34", "#c7793d", "#a8622f", "#9a8340"] },
+  { kind: "tree", x: 1038, y: 1424, s: 0.9, palette: ["#d99a46", "#c7793d", "#e0b155"] },
+  { kind: "tree", x: OAK.x, y: OAK.y, s: 1.3, palette: ["#d99a46", "#c7793d", "#b0863a", "#e0b155"], swing: true },
+  { kind: "bush", x: 700, y: 1000, s: 1.1 },
+  { kind: "bush", x: 1190, y: 470, s: 0.9 },
+  // was 1420,1100 — inside the barn, so its leaves painted over the doors
+  { kind: "bush", x: 1226, y: 1146, s: 0.8 },
+  { kind: "bush", x: 960, y: 420, s: 0.75 },
+  { kind: "bush", x: 300, y: 1010, s: 0.8 },
+  { kind: "bush", x: 1740, y: 480, s: 1 },
+  { kind: "bush", x: 520, y: 1120, s: 0.7 },
+];
+
+function isBehindBuilding(v: Veg) {
+  return BUILDING_RECTS.some(
+    (b) => v.x > b.x - 20 && v.x < b.x + b.w + 20 && v.y >= b.y && v.y < b.y + b.h,
+  );
+}
+
+function drawVeg(ctx: Ctx, v: Veg, rnd: () => number) {
+  if (v.kind === "bush") {
+    bush(ctx, v.x, v.y, v.s, rnd);
+    return;
   }
-  // far tree line at edges
+  tree(ctx, v.x, v.y, v.s, v.palette, rnd);
+  if (!v.swing) return;
+  // rope swing on the oak
+  const { x, y } = v;
+  ctx.strokeStyle = "#9a7a52";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x - 62, y - 108);
+  ctx.lineTo(x - 54, y - 24);
+  ctx.moveTo(x - 42, y - 108);
+  ctx.lineTo(x - 38, y - 26);
+  ctx.stroke();
+  ctx.fillStyle = "#8a6845";
+  rrect(ctx, x - 60, y - 28, 30, 8, 3);
+  ctx.fill();
+}
+
+/** Distant treeline at the world edges — background, drawn before buildings. */
+function drawTreeLine(ctx: Ctx, rnd: () => number) {
   for (let i = 0; i < 26; i++) {
     const onLeft = i % 2 === 0;
     const x = onLeft ? 24 + rnd() * 46 : WORLD_W - 26 - rnd() * 46;
@@ -2314,13 +2368,6 @@ function drawTrees(ctx: Ctx, rnd: () => number) {
     blob(ctx, x, y, 20 + rnd() * 26, 0.3, rnd() * 5);
     ctx.fill();
   }
-  bush(ctx, 700, 1000, 1.1, rnd);
-  bush(ctx, 1190, 470, 0.9, rnd);
-  bush(ctx, 1420, 1100, 0.8, rnd);
-  bush(ctx, 960, 420, 0.75, rnd);
-  bush(ctx, 300, 1010, 0.8, rnd);
-  bush(ctx, 1740, 480, 1, rnd);
-  bush(ctx, 520, 1120, 0.7, rnd);
 }
 
 function drawDetails(ctx: Ctx, rnd: () => number) {

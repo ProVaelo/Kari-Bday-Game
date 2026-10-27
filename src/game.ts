@@ -308,6 +308,13 @@ export class Game {
   private w = 390;
   private h = 844;
   private dpr = 1;
+  /** Safe-area insets in CSS px, supplied by the host page. */
+  private inset = { top: 0, right: 0, bottom: 0, left: 0 };
+  private reduceMotion = false;
+  private haptics = true;
+  /** True once the player has touched the page — gates haptics on real input. */
+  private interacted = false;
+  private helpToggles: Array<{ x: number; y: number; w: number; h: number; key: "motion" | "haptics" }> = [];
 
   private mode: Mode = "title";
   private time = 0;
@@ -399,7 +406,50 @@ export class Game {
     } catch {
       this.best = 0;
     }
+    let savedMotion: string | null = null;
+    let savedHaptics: string | null = null;
+    try {
+      savedMotion = localStorage.getItem("foc_motion");
+      savedHaptics = localStorage.getItem("foc_haptics");
+    } catch {
+      /* private mode */
+    }
+    this.reduceMotion =
+      savedMotion === null
+        ? typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+        : savedMotion === "1";
+    this.haptics = savedHaptics !== "0";
     this.resetRun();
+  }
+
+  private setMotion(on: boolean) {
+    this.reduceMotion = on;
+    try {
+      localStorage.setItem("foc_motion", on ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+    if (on) this.shake = 0;
+  }
+
+  private setHaptics(on: boolean) {
+    this.haptics = on;
+    try {
+      localStorage.setItem("foc_haptics", on ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+  }
+
+  /** Haptics are progressive enhancement: unsupported or blocked is a no-op. */
+  private buzz(pattern: number | number[]) {
+    if (!this.haptics || !this.interacted) return;
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      /* blocked by the browser */
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -505,10 +555,11 @@ export class Game {
     this.cam = { x: W.START.x, y: W.START.y - 30, zoom: this.cam.zoom };
   }
 
-  resize(w: number, h: number, dpr: number) {
+  resize(w: number, h: number, dpr: number, inset?: { top: number; right: number; bottom: number; left: number }) {
     this.w = w;
     this.h = h;
     this.dpr = dpr;
+    if (inset) this.inset = inset;
     const canvas = this.ctx.canvas;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -553,7 +604,7 @@ export class Game {
     } else if (this.mode === "end") {
       this.cheerT += dt;
       this.fireworkT -= dt;
-      if (this.fireworkT <= 0) {
+      if (this.fireworkT <= 0 && !this.reduceMotion) {
         this.fireworkT = 0.9 + Math.random() * 0.8;
         this.launchFirework();
       }
@@ -584,8 +635,8 @@ export class Game {
   private actionBtn(): Btn {
     const c = this.contextAction();
     return {
-      x: this.w - 84,
-      y: this.h - 116,
+      x: this.w - 84 - this.inset.right,
+      y: this.h - 116 - this.inset.bottom,
       r: 46,
       label: c.label,
       icon: c.icon,
@@ -598,8 +649,8 @@ export class Game {
   private callBtn(): Btn {
     const herding = this.looseHensNear(520).length > 0;
     return {
-      x: this.w - 178,
-      y: this.h - 70,
+      x: this.w - 178 - this.inset.right,
+      y: this.h - 70 - this.inset.bottom,
       r: 34,
       label: herding ? "Belma" : "Call",
       icon: herding ? iconDog : iconCat,
@@ -609,19 +660,19 @@ export class Game {
   }
 
   private muteBtn() {
-    return { x: this.w - 26, y: 28, r: 17 };
+    return { x: this.w - 26 - this.inset.right, y: 28 + this.inset.top, r: 17 };
   }
 
   private helpBtn() {
-    return { x: this.w - 64, y: 28, r: 17 };
+    return { x: this.w - 64 - this.inset.right, y: 28 + this.inset.top, r: 17 };
   }
 
   private blowBtn() {
-    return { x: this.w / 2, y: this.h - 92, r: 56 };
+    return { x: this.w / 2, y: this.h - 92 - this.inset.bottom, r: 56 };
   }
 
   private replayBtn() {
-    return { x: this.w - 90, y: this.h - 46, r: 34 };
+    return { x: this.w - 90 - this.inset.right, y: this.h - 46 - this.inset.bottom, r: 34 };
   }
 
   private hit(x: number, y: number, b: { x: number; y: number; r: number }) {
@@ -634,12 +685,21 @@ export class Game {
   }
 
   pointerDown(x: number, y: number, id = 1) {
+    this.interacted = true;
     if (this.mode === "title") {
       void this.audio.unlock();
       this.begin();
       return;
     }
     if (this.helpOpen) {
+      for (const t of this.helpToggles) {
+        if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
+          if (t.key === "motion") this.setMotion(!this.reduceMotion);
+          else this.setHaptics(!this.haptics);
+          this.audio.click();
+          return;
+        }
+      }
       this.helpOpen = false;
       this.audio.click();
       return;
@@ -721,6 +781,7 @@ export class Game {
   }
 
   keyDown(code: string) {
+    this.interacted = true;
     if (code === "KeyM") {
       this.audio.toggleMute();
       return;
@@ -1097,29 +1158,22 @@ export class Game {
     const prevX = cat.x;
     const prevY = cat.y;
     const slot = Math.max(0, cat.slot);
-    let tx: number;
-    let ty: number;
-    if (this.trail.length < 10) {
-      // Kari has not walked far yet: line the parade up behind her
-      const f = this.kari.facing;
-      const dir = f === "left" ? { x: 1, y: 0 } : f === "right" ? { x: -1, y: 0 } : f === "up" ? { x: 0, y: 1 } : { x: 0, y: -1 };
-      const off = 42 + slot * 24;
-      const side = slot % 2 === 0 ? 11 : -11;
-      tx = this.kari.x + dir.x * off - dir.y * side;
-      ty = this.kari.y + dir.y * off + dir.x * side;
-    } else {
-      const idx = this.trail.length - 1 - (slot + 1) * 3;
-      const tgt = idx >= 0 ? this.trail[idx] : { x: this.kari.x, y: this.kari.y };
-      tx = tgt.x;
-      ty = tgt.y;
-      const lateral = (slot % 2 === 0 ? 1 : -1) * (10 + (slot % 3) * 4);
-      const p = this.trail[Math.max(0, idx - 1)];
-      const nx = tgt.x - p.x;
-      const ny = tgt.y - p.y;
-      const nl = Math.hypot(nx, ny) || 1;
-      tx += (-ny / nl) * lateral;
-      ty += (nx / nl) * lateral;
-    }
+    // A seven-cat conga line is longer than the camera can show, so the crew
+    // gathers in two loose ranks behind Kari instead: everyone stays on
+    // screen and readable, and nobody stands in your way.
+    const rank = slot < 4 ? 0 : 1;
+    const count = rank === 0 ? 4 : 3;
+    const i = rank === 0 ? slot : slot - 4;
+    const spread = (i - (count - 1) / 2) * (rank === 0 ? 0.66 : 0.9);
+    // alternate depth so neighbours never sit shoulder to shoulder, and fan the
+    // back rank wider so it peeks around the front one
+    const radius =
+      (rank === 0 ? (i % 2 === 0 ? 64 : 84) : 116) + Math.sin(this.time * 1.6 + slot) * 3;
+    const f = this.kari.facing;
+    const behind = f === "left" ? 0 : f === "right" ? Math.PI : f === "up" ? Math.PI / 2 : -Math.PI / 2;
+    const a = behind + spread;
+    const tx = this.kari.x + Math.cos(a) * radius;
+    const ty = this.kari.y + Math.sin(a) * radius * 0.8;
     let dx = tx - cat.x;
     let dy = ty - cat.y;
     const d = Math.hypot(dx, dy);
@@ -1131,7 +1185,7 @@ export class Game {
     }
     const slow = cat.key === "garfield" ? 0.62 : cat.key === "frank" ? 0.58 : 1;
     const far = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
-    const speed = (far > 420 ? 330 : 230) * slow;
+    const speed = (far > 380 ? 360 : 250) * slow;
     const step = Math.min(d, speed * dt);
     cat.x += (dx / d) * step;
     cat.y += (dy / d) * step;
@@ -1141,9 +1195,9 @@ export class Game {
       const ox = cat.x - other.x;
       const oy = cat.y - other.y;
       const od = Math.hypot(ox, oy);
-      if (od > 0.01 && od < 27) {
-        cat.x += (ox / od) * (27 - od) * 0.55;
-        cat.y += (oy / od) * (27 - od) * 0.55;
+      if (od > 0.01 && od < 32) {
+        cat.x += (ox / od) * (32 - od) * 0.75;
+        cat.y += (oy / od) * (32 - od) * 0.75;
       }
     }
     this.resolve(cat, 9);
@@ -1815,7 +1869,7 @@ export class Game {
     this.addFloater(cat.x, cat.y - 48, `${cat.name} joins the parade!`, "#ffe7b8", 16);
     this.audio.join();
     this.audio.meow(cat.key === "pree" ? 1.6 : 1.05, cat.key === "pree");
-    if (navigator.vibrate) navigator.vibrate(14);
+    this.buzz(14);
     const all = this.cats.every((c) => c.state === "following");
     if (all) this.toastNow("All seven cats! Now let's get the flock home.", 4.5);
   }
@@ -2043,8 +2097,9 @@ export class Game {
 
   private worldTransform(ctx: CanvasRenderingContext2D) {
     const z = this.cam.zoom;
-    const sx = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
-    const sy = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
+    const shake = this.reduceMotion ? 0 : this.shake;
+    const sx = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
     ctx.save();
     ctx.translate(this.w / 2, this.h / 2);
     ctx.scale(z, z);
@@ -2195,6 +2250,7 @@ export class Game {
   }
 
   private drawButterflies(ctx: CanvasRenderingContext2D) {
+    if (this.reduceMotion) return;
     for (let i = 0; i < 5; i++) {
       const f = W.FLOWERS[(i * 3) % W.FLOWERS.length];
       const x = f.x + Math.cos(this.time * 0.45 + i * 1.7) * 34;
@@ -2248,33 +2304,35 @@ export class Game {
 
   private drawHUD(ctx: CanvasRenderingContext2D) {
     const w = this.w;
+    const ix = this.inset.left;
+    const iy = this.inset.top;
     const found = this.cats.filter((c) => c.state === "following").length;
     const cooped = this.hens.filter((h) => h.state === "cooped").length;
 
-    drawPill(ctx, 12, 12, 92, 32);
-    iconCat(ctx, 30, 28, 9.5, UI.cream);
-    text(ctx, `${found}/7`, 50, 28, 13, UI.cream, { weight: 700 });
+    drawPill(ctx, 12 + ix, 12 + iy, 92, 32);
+    iconCat(ctx, 30 + ix, 28 + iy, 9.5, UI.cream);
+    text(ctx, `${found}/7`, 50 + ix, 28 + iy, 13, UI.cream, { weight: 700 });
 
-    drawPill(ctx, 12, 50, 92, 32);
-    iconHen(ctx, 30, 28 + 38, 9.5, UI.cream);
-    text(ctx, `${cooped}/9`, 50, 66, 13, UI.cream, { weight: 700 });
+    drawPill(ctx, 12 + ix, 50 + iy, 92, 32);
+    iconHen(ctx, 30 + ix, 28 + iy + 38, 9.5, UI.cream);
+    text(ctx, `${cooped}/9`, 50 + ix, 66 + iy, 13, UI.cream, { weight: 700 });
 
     // held items
-    let iy = 98;
+    let hy = 98 + iy;
     if (this.hasLasagna) {
-      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
-      iconLasagna(ctx, 30, iy + 13, 8, UI.gold);
-      iy += 32;
+      drawPill(ctx, 12 + ix, hy, 50, 26, "rgba(43,29,22,0.6)");
+      iconLasagna(ctx, 30 + ix, hy + 13, 8, UI.gold);
+      hy += 32;
     }
     if (this.hasWand) {
-      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
-      iconWand(ctx, 30, iy + 13, 8, UI.gold);
+      drawPill(ctx, 12 + ix, hy, 50, 26, "rgba(43,29,22,0.6)");
+      iconWand(ctx, 30 + ix, hy + 13, 8, UI.gold);
     }
 
     const cw = 122;
-    drawPill(ctx, w / 2 - cw / 2, 12, cw, 32);
-    iconClock(ctx, w / 2 - cw / 2 + 18, 28, 8, UI.cream);
-    text(ctx, this.clockLabel(), w / 2 - cw / 2 + 32, 28, 12.5, UI.cream, { weight: 700 });
+    drawPill(ctx, w / 2 - cw / 2, 12 + iy, cw, 32);
+    iconClock(ctx, w / 2 - cw / 2 + 18, 28 + iy, 8, UI.cream);
+    text(ctx, this.clockLabel(), w / 2 - cw / 2 + 32, 28 + iy, 12.5, UI.cream, { weight: 700 });
 
     // mute + help
     for (const b of [this.muteBtn(), this.helpBtn()]) {
@@ -2295,7 +2353,7 @@ export class Game {
     this.drawCompass(ctx);
 
     ctx.save();
-    text(ctx, this.objectiveText(), w / 2, 94, 11, "rgba(255,243,214,0.92)", {
+    text(ctx, this.objectiveText(), w / 2, 94 + iy, 11, "rgba(255,243,214,0.92)", {
       align: "center",
       weight: 700,
       stroke: "rgba(42,26,18,0.6)",
@@ -2311,7 +2369,7 @@ export class Game {
       const bw = Math.min(this.w - 40, 420);
       const bh = 16 + lines.length * 17;
       const bx = this.w / 2 - bw / 2;
-      const by = 108;
+      const by = 108 + iy;
       ctx.save();
       ctx.globalAlpha = clamp(fade, 0, 1);
       ctx.fillStyle = "rgba(38,24,18,0.82)";
@@ -2366,7 +2424,7 @@ export class Game {
     const t = this.compassTarget();
     if (!t.label) return;
     const cx = this.w / 2;
-    const cy = 66;
+    const cy = 66 + this.inset.top;
     const ang = Math.atan2(t.y - this.kari.y, t.x - this.kari.x);
     const dist = Math.round(Math.hypot(t.x - this.kari.x, t.y - this.kari.y) / 10);
     drawPill(ctx, cx - 74, cy - 14, 148, 28, "rgba(43,29,22,0.55)");
@@ -2387,8 +2445,8 @@ export class Game {
   }
 
   private drawControls(ctx: CanvasRenderingContext2D) {
-    const bx = this.joy.active ? this.joy.ox : 92;
-    const by = this.joy.active ? this.joy.oy : this.h - 104;
+    const bx = this.joy.active ? this.joy.ox : 92 + this.inset.left;
+    const by = this.joy.active ? this.joy.oy : this.h - 104 - this.inset.bottom;
     drawJoystick(ctx, bx, by, this.joy.x, this.joy.y, this.joy.active || Math.hypot(this.moveX, this.moveY) > 0.05);
     drawRoundButton(ctx, this.actionBtn());
     drawRoundButton(ctx, this.callBtn());
@@ -2450,10 +2508,10 @@ export class Game {
     ctx.save();
     ctx.fillStyle = "rgba(20,13,9,0.78)";
     ctx.fillRect(0, 0, w, h);
-    const pw = Math.min(w - 28, 440);
+    const pw = Math.min(w - 28 - this.inset.left - this.inset.right, 440);
     const px = w / 2 - pw / 2;
-    const py = Math.max(20, h * 0.06);
-    const ph = Math.min(h - 40, 545);
+    const py = Math.max(20 + this.inset.top, h * 0.06);
+    const ph = Math.min(h - 40 - this.inset.top - this.inset.bottom, 545);
     ctx.fillStyle = "rgba(247,233,207,0.97)";
     rrect(ctx, px, py, pw, ph, 22);
     ctx.fill();
@@ -2487,6 +2545,36 @@ export class Game {
     line("Eight hens and Rambo the rooster — herd them through the coop gate.", "#4a3020");
     ly += 4;
     line("NO FAILING — the party is at six, with or without the crew. Faster is just braver.", "#7a3f2b", 10.5, 600);
+
+    // the two preferences worth reaching mid-round
+    this.helpToggles = [];
+    const tw = (pw - 44 - 10) / 2;
+    const ty = py + ph - 66;
+    const opts: Array<{ key: "motion" | "haptics"; label: string; on: boolean }> = [
+      { key: "motion", label: "Reduced motion", on: this.reduceMotion },
+      { key: "haptics", label: "Haptics", on: this.haptics },
+    ];
+    opts.forEach((o, i) => {
+      const tx = lx + i * (tw + 10);
+      ctx.save();
+      ctx.fillStyle = o.on ? "rgba(127,145,102,0.22)" : "rgba(42,26,20,0.07)";
+      rrect(ctx, tx, ty, tw, 30, 15);
+      ctx.fill();
+      ctx.strokeStyle = o.on ? "rgba(90,110,70,0.7)" : "rgba(42,26,20,0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(ctx, o.label, tx + 12, ty + 15, 11.5, "#3a2318", { weight: 700 });
+      ctx.fillStyle = o.on ? "#7f9166" : "rgba(60,40,30,0.3)";
+      rrect(ctx, tx + tw - 42, ty + 7, 32, 16, 8);
+      ctx.fill();
+      ctx.fillStyle = "#fdf5e4";
+      ctx.beginPath();
+      ctx.arc(tx + tw - (o.on ? 18 : 34), ty + 15, 6, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      this.helpToggles.push({ x: tx, y: ty, w: tw, h: 30, key: o.key });
+    });
+
     text(ctx, "tap anywhere to close", w / 2, py + ph - 16, 10, "rgba(90,60,40,0.65)", {
       align: "center",
       weight: 600,
@@ -2526,6 +2614,7 @@ export class Game {
     const t = this.endT;
     const s = clamp(Math.min(w / 430, h / 820), 0.7, 1.45);
     const cx = w / 2;
+    const iy = this.inset.top;
 
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#1c1730");
@@ -2626,7 +2715,7 @@ export class Game {
     ctx.globalAlpha = 1;
 
     // the photo
-    const feet = h * 0.845;
+    const feet = h * 0.845 - this.inset.bottom * 0.6;
     this.drawPartyPhoto(ctx, cx, feet, s, t);
 
     // card
@@ -2634,13 +2723,13 @@ export class Game {
     const cardX = cx - cardW / 2;
     ctx.save();
     ctx.fillStyle = "rgba(30,20,26,0.72)";
-    rrect(ctx, cardX, 12, cardW, 176, 20);
+    rrect(ctx, cardX, 12 + iy, cardW, 176, 20);
     ctx.fill();
     ctx.strokeStyle = "rgba(232,196,107,0.4)";
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36, 11, UI.gold, { align: "center", weight: 700 });
-    wordmark(ctx, cx, 92, "KARI!", "", clamp(w * 0.13, 34, 62));
+    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36 + iy, 11, UI.gold, { align: "center", weight: 700 });
+    wordmark(ctx, cx, 92 + iy, "KARI!", "", clamp(w * 0.13, 34, 62));
     const mins = Math.floor(this.finishElapsed / 60);
     const secs = Math.floor(this.finishElapsed % 60);
     const round = `${mins}:${secs.toString().padStart(2, "0")}`;
@@ -2648,7 +2737,7 @@ export class Game {
       ctx,
       `Gathered by ${this.clockLabelAt(this.finishClock)}  ·  ${round} round`,
       cx,
-      122,
+      122 + iy,
       11,
       "rgba(255,240,214,0.85)",
       { align: "center", weight: 600 },
@@ -2657,7 +2746,7 @@ export class Game {
       ctx,
       `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`,
       cx,
-      140,
+      140 + iy,
       10,
       "rgba(255,240,214,0.62)",
       { align: "center", weight: 500 },
@@ -2666,12 +2755,12 @@ export class Game {
       ctx,
       this.best > 0 ? `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}` : "",
       cx,
-      158,
+      158 + iy,
       10,
       "rgba(232,196,107,0.75)",
       { align: "center", weight: 600 },
     );
-    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175, 8.5, "rgba(255,240,214,0.45)", {
+    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175 + iy, 8.5, "rgba(255,240,214,0.45)", {
       align: "center",
       weight: 600,
     });
@@ -2844,7 +2933,7 @@ export class Game {
       f.candles = Math.max(0, f.candles - count);
       this.audio.blow();
       this.audio.pop();
-      this.shake = 0.25;
+      if (!this.reduceMotion) this.shake = 0.25;
       this.kari.waveT = 0;
       const st = this.finaleStage();
       const hx = st.cx - 118 * st.s + 12 * st.s;
@@ -2894,7 +2983,7 @@ export class Game {
         this.toastNow("Forty-one candles. Zero left. Wish granted.", 5);
         for (let i = 0; i < 80; i++) this.addConfetti(this.w / 2, this.h * 0.2, 1, true);
         for (let i = 0; i < 6; i++) this.launchFirework();
-        if (navigator.vibrate) navigator.vibrate([20, 40, 20, 40, 40]);
+        this.buzz([20, 40, 20, 40, 40]);
       }
     }
   }
@@ -3221,9 +3310,10 @@ export class Game {
     const h = this.h;
     const b = this.blowBtn();
 
-    drawPill(ctx, w / 2 - 96, 14, 192, 34, "rgba(43,29,22,0.7)");
-    iconCake(ctx, w / 2 - 74, 31, 10, UI.gold);
-    text(ctx, `${f.candles} CANDLES LEFT`, w / 2 - 54, 31, 11, UI.cream, { weight: 700 });
+    const iy = this.inset.top;
+    drawPill(ctx, w / 2 - 96, 14 + iy, 192, 34, "rgba(43,29,22,0.7)");
+    iconCake(ctx, w / 2 - 74, 31 + iy, 10, UI.gold);
+    text(ctx, `${f.candles} CANDLES LEFT`, w / 2 - 54, 31 + iy, 11, UI.cream, { weight: 700 });
 
     if (f.phase === "wish") {
       const p = clamp(f.hold / 1.15, 0, 1);
@@ -3238,13 +3328,13 @@ export class Game {
       ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * p);
       ctx.stroke();
       ctx.restore();
-      text(ctx, "MAKE A WISH", w / 2, h - 196, 15, UI.cream, {
+      text(ctx, "MAKE A WISH", w / 2, b.y - 104, 15, UI.cream, {
         align: "center",
         weight: 700,
         stroke: "rgba(40,24,16,0.7)",
         strokeWidth: 4,
       });
-      text(ctx, "hold the button", w / 2, h - 174, 10.5, "rgba(247,233,207,0.7)", {
+      text(ctx, "hold the button", w / 2, b.y - 82, 10.5, "rgba(247,233,207,0.7)", {
         align: "center",
         weight: 600,
       });
@@ -3334,7 +3424,7 @@ export class Game {
     // clouds
     for (let i = 0; i < 4; i++) {
       const cy = h * (0.18 + i * 0.05);
-      const drift = ((t * (5 + i * 2) + i * 220) % (w + 320)) - 160;
+      const drift = this.reduceMotion ? i * 120 : ((t * (5 + i * 2) + i * 220) % (w + 320)) - 160;
       ctx.fillStyle = `rgba(255,222,190,${0.09 + i * 0.02})`;
       for (let k = 0; k < 4; k++) {
         ell(ctx, drift + k * 46 * s, cy + Math.sin(k) * 8, 52 * s, 14 * s);
@@ -3436,7 +3526,7 @@ export class Game {
       }
     }
 
-    const feet = h * 0.86;
+    const feet = h * 0.86 - this.inset.bottom;
     this.drawTitleCast(ctx, cx, feet, s, t);
 
     // title type
@@ -3715,6 +3805,7 @@ export class Game {
   }
 
   private addConfetti(x: number, y: number, spread = 1, screen = false) {
+    if (this.reduceMotion) return;
     const colors = ["#e8c46b", "#c4694a", "#8fa387", "#d9a0b4", "#f2e3c6", "#7f9ac0"];
     const p: P = {
       x: x + (Math.random() - 0.5) * 120 * spread,
@@ -3778,7 +3869,7 @@ export class Game {
   private updateAmbient(dt: number) {
     if (this.mode !== "play") return;
     this.leafT -= dt;
-    if (this.leafT <= 0) {
+    if (this.leafT <= 0 && !this.reduceMotion) {
       this.leafT = 0.45 + Math.random() * 0.65;
       const spanW = this.w / this.cam.zoom;
       const spanH = this.h / this.cam.zoom;
@@ -3806,7 +3897,7 @@ export class Game {
     }
 
     const evening = clamp((this.clock - (16 * 60 + 50)) / 95, 0, 1);
-    if (evening > 0.3 && this.parts.filter((p) => p.kind === "spark").length < 24 && Math.random() < 0.25) {
+    if (!this.reduceMotion && evening > 0.3 && this.parts.filter((p) => p.kind === "spark").length < 24 && Math.random() < 0.25) {
       this.pushP({
         x: this.cam.x + (Math.random() - 0.5) * (this.w / this.cam.zoom),
         y: this.cam.y + (Math.random() - 0.5) * (this.h / this.cam.zoom),
