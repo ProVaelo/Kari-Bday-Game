@@ -49,9 +49,13 @@ the enthusiasm of a dog who has been waiting all day for a job.
 ### Act 3 — Six o'clock
 
 The cake comes out. Forty-one candles is objectively too many. Eric admits he
-counted twice. Kari makes a wish (hold), then blows out all forty-one (tap,
-tap, tap). Fireworks, confetti, and a group photo with every cat, every hen,
-one good dog and one very relieved boyfriend.
+counted twice. Kari holds the button to breathe in — she fills up, tips back a
+touch — and lets go: she leans into the puff, the whole candle cluster tips
+away from her, and the candles go out one at a time while the count in the
+corner ticks 41, 40, 39. The last one sets off the fireworks. Then she picks
+one of three wishes, a quiet line each, and that choice is a keepsake: stored,
+printed on the album page, waiting on the end card. Confetti, and a group photo
+with every cat, every hen, one good dog and one very relieved boyfriend.
 
 ### Epilogue
 
@@ -214,8 +218,9 @@ wander, and never more than a few hundred units from the yard.
 4. CALL sends Belma only when loose hens are nearby; otherwise it calls cats.
 5. No health, no damage, no losing. The clock is flavour, not a deadline.
 6. The finale is available only when all 16 animals are gathered.
-7. The wish requires a **hold**; the candles require **rapid taps**. Missing
-   either simply waits for you.
+7. Blowing is a **breath**: hold to fill, let go to spend. A longer breath takes
+   more candles, they go out one at a time, and the wish is a single tap on one
+   of three cards. Missing any of it simply waits for you.
 8. A round is scored by completion time; the best time is stored locally.
 9. Pausing (**Esc**, with the same card on the ribbon) freezes the simulation;
    audio can be muted from the ribbon card or with M.
@@ -229,7 +234,7 @@ wander, and never more than a few hundred units from the yard.
 | 3:30 | Wand found; Pheoby; the pond reeds |
 | 5:00 | Barnyard: Belma's herding turn |
 | 7:00 | Last cat; "everyone's here" fanfare; cake appears |
-| 8:00 | Finale, wish, 41 candles, fireworks, photo |
+| 8:00 | Finale: the breath, 41 candles, the wish card, fireworks, photo |
 
 ### Feedback & juice
 - Every join: chime arpeggio, hearts, floating name, 12 ms haptic, and a
@@ -238,6 +243,9 @@ wander, and never more than a few hundred units from the yard.
   going home in a row never queue up a slideshow.
 - Every hen: cluck, feathers, dust, "Nugget is home!" and a milestone toast.
 - Max 3 concurrent systems (movement, hint toast, compass); no modal spam.
+- The finale answers every gesture: the breath ring fills while the finger
+  holds, the numeral pops once per candle, each candle smokes where it stood,
+  and the last puff gets the fireworks before the wish is even offered.
 - The camera eases at 5.2/s, with a small shake on barks and fireworks.
 
 ---
@@ -299,7 +307,8 @@ agree on the layout.
 
 **UI — the album.** The ribbon's card grew into the collection: one parchment
 spread with a page for the crew and a page for the flock, the counts in the
-header, what Kari is carrying, and *How to play* / *Sound* in the footer. Each
+header, the wish she made printed under them, what Kari is carrying, and *How to
+play* / *Sound* in the footer. Each
 row is a card — a drawn portrait, the name and breed, and, once it is earned,
 the character's own line of writing — and every row carries a badge saying how
 well you know them: nothing to begin with, `met` once you have been close, and
@@ -314,6 +323,16 @@ reach the cast), and the end card is an album page — eyebrow, wordmark, four
 measured lines — with the crew spread under it when there is room for it and one
 *Play again* chip in the corner. Both use the same 17 px floor as the playfield.
 
+**UI — the finale.** One numeral, in Fraunces, in a panel that matches the
+ribbon: the candles remaining, a flame beside it, ticking down a candle at a
+time and popping a shade lighter on each. No fraction, no pill of uppercase.
+Under the thumb, the blow button carries its own breath ring and a label that
+says which half of the gesture you are in ("Blow", then "Breathing"). When the
+cake goes dark, the button's place on the floor is taken by the three wish
+cards: measured from their own lines, each with a drawn mark, tap-sized even in
+the tier that drops the mark. They ignore taps while they are landing, because
+the thumb that just finished the last puff is sitting exactly where they arrive.
+
 Palette: cream on cocoa glass, gold accents, rust primary, sage secondary.
 
 ---
@@ -326,8 +345,8 @@ A tiny WebAudio synth, no files:
   Cmaj7–Am7–Fmaj7–G pads, upright bass on beat one, brushed shaker on three,
   feedback delay for air. Fades in only after the first tap.
 - **SFX:** meow (two-stage glide + vibrato), purr, cluck, feather flap, bark,
-  pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, candle puff,
-  firework crackle, fanfare.
+  pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, a breath intake
+  and a candle puff, a wooden tick under the count, firework crackle, fanfare.
 - **Motifs:** sixteen five-note discovery melodies over C major pentatonic, one
   per character, so a find has a name before you have read it.
 - **Mix:** master 0.55, music 0.30, SFX 0.85; mute persists in localStorage.
@@ -360,7 +379,8 @@ A tiny WebAudio synth, no files:
 - **Collision:** circle-vs-AABB push-out plus an ellipse pond; the same routine
   serves Kari, cats, hens and Belma.
 - **Followers:** a breadcrumb trail of Kari's positions; each cat claims a slot.
-- **Persistence:** best round time only (`localStorage`).
+- **Persistence:** the best round time and the wish she made (`foc_best`,
+  `foc_wish`).
 - **PWA:** manifest, maskable icons, service worker with stale-while-revalidate
   runtime caching; fullscreen, no zoom, no scroll, haptics where supported.
 - **Build:** Vite + TypeScript strict; `npm run build`.

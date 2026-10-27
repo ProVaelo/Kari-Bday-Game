@@ -25,6 +25,7 @@ import {
   TAU,
   clamp,
   ell,
+  flame,
   heart,
   lerp,
   makeGrain,
@@ -37,7 +38,6 @@ import {
 } from "./paint";
 import {
   UI,
-  drawPill,
   drawRoundButton,
   drawDialogue,
   iconCake,
@@ -82,6 +82,35 @@ import {
 import * as W from "./world";
 
 type Mode = "title" | "play" | "finale" | "end";
+
+/**
+ * The wish. Three quiet, specific lines — one tap picks one, and the choice is
+ * a keepsake: stored under `foc_wish`, printed on the album page, and waiting
+ * on the end card for every round after this one.
+ */
+type WishKey = "gate" | "cake" | "photo";
+
+const WISHES: Array<{ key: WishKey; line: string; glyph: "gate" | "candle" | "photo" }> = [
+  { key: "gate", line: "That the gate stays open", glyph: "gate" },
+  { key: "cake", line: "That the cake never changes", glyph: "candle" },
+  { key: "photo", line: "That we get one more photo", glyph: "photo" },
+];
+
+/** The album's leading, so a wish line sits on the page's own rhythm. */
+const WL_LINE = 22;
+/** How long a held finger takes to fill up with air. */
+const BREATH_TIME = 0.5;
+/** Candles a second once the breath is loosed, so the count ticks visibly. */
+const EXTINGUISH_RATE = 13;
+
+/** A laid-out wish card: what it says, and where the finger has to land. */
+interface WishCard {
+  key: WishKey;
+  glyph: "gate" | "candle" | "photo";
+  rect: HudRect;
+  lines: string[];
+  glyphH: number;
+}
 type Vec = { x: number; y: number };
 
 interface CatEnt {
@@ -506,14 +535,48 @@ export class Game {
   private shake = 0;
   private fireworkT = 0;
 
-  private finale = {
-    phase: "approach" as "approach" | "blow" | "wish" | "cheer" | "done",
-    candles: 41,
-    hold: 0,
-    holding: false,
-    t: 0,
-    cheerT: 0,
-  };
+  private finale = this.freshFinale();
+
+  /** The wish this round made, and the one kept from `foc_wish` before it. */
+  private wish: WishKey | null = null;
+
+  /**
+   * A fresh finale. `breath` is the air held in while a finger is down, `lean`
+   * is the blow leaving her, and `queue` is how many candles the current puff
+   * still has to put out — one every 75ms, so the count is watched, not read.
+   */
+  private freshFinale() {
+    return {
+      phase: "approach" as "approach" | "blow" | "wish" | "cheer" | "done",
+      candles: 41,
+      breath: 0,
+      holding: false,
+      lean: 0,
+      queue: 0,
+      extT: 0,
+      tick: 0,
+      chooseT: 0,
+      press: -1,
+      pressT: 0,
+      t: 0,
+      cheerT: 0,
+    };
+  }
+
+  private loadWish() {
+    try {
+      const k = localStorage.getItem("foc_wish");
+      if (k && WISHES.some((w) => w.key === k)) this.wish = k as WishKey;
+    } catch {
+      /* private mode */
+    }
+  }
+
+  /** The keepsake line, or null while no wish has been made yet. */
+  private wishLine(): string | null {
+    const w = WISHES.find((x) => x.key === this.wish);
+    return w ? w.line : null;
+  }
 
   constructor(canvas: HTMLCanvasElement, audio: AudioKit) {
     this.audio = audio;
@@ -527,6 +590,7 @@ export class Game {
     } catch {
       this.best = 0;
     }
+    this.loadWish();
     let savedMotion: string | null = null;
     let savedHaptics: string | null = null;
     try {
@@ -689,7 +753,7 @@ export class Game {
     this.sparks = [];
     this.floats = [];
     this.rings = [];
-    this.finale = { phase: "approach", candles: 41, hold: 0, holding: false, t: 0, cheerT: 0 };
+    this.finale = this.freshFinale();
     this.moveX = 0;
     this.moveY = 0;
     this.joy.active = false;
@@ -1036,7 +1100,12 @@ export class Game {
       this.moveX = 0;
       this.moveY = 0;
     }
-    if (this.finale.phase === "wish") this.finale.holding = false;
+    if (this.finale.phase === "blow" && this.finale.holding) {
+      // let go: whatever breath she had is the puff
+      this.finale.holding = false;
+      this.blowPuff(this.finale.breath);
+      this.finale.breath = 0;
+    }
   }
 
   keyDown(code: string) {
@@ -1072,9 +1141,17 @@ export class Game {
       if (code === "Space" || code === "Enter" || code === "KeyE") this.advanceDialogue();
       return;
     }
+    if (this.mode === "finale" && (code === "Digit1" || code === "Digit2" || code === "Digit3")) {
+      const cards = this.wishCards();
+      const i = Number(code.slice(-1)) - 1;
+      if (this.finale.phase === "wish" && cards[i]) this.pickWish(cards[i].key);
+      return;
+    }
     if (code === "Space" || code === "Enter" || code === "KeyE") {
-      if (this.mode === "finale") this.blowPuff();
-      else {
+      if (this.mode === "finale") {
+        if (this.finale.phase === "cheer") this.startEnd();
+        else this.blowPuff(0.9);
+      } else {
         this.pressFx("action");
         this.doAction();
       }
@@ -1207,6 +1284,7 @@ export class Game {
           (x) => x.length > 0,
         ),
         sound: !this.audio.muted,
+        wish: this.wishLine(),
       },
     });
   }
@@ -2268,7 +2346,7 @@ export class Game {
   private startFinale() {
     if (this.mode !== "play") return;
     this.mode = "finale";
-    this.finale = { phase: "approach", candles: 41, hold: 0, holding: false, t: 0, cheerT: 0 };
+    this.finale = this.freshFinale();
     this.moveX = 0;
     this.moveY = 0;
     this.kari.x = 428;
@@ -3110,6 +3188,12 @@ export class Game {
       },
       { str: `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`, color: rgba(TOK.ink, 0.62), weight: 600 },
     ];
+    const wish = this.wishLine();
+    if (wish) {
+      for (const ln of wrapText(ctx, `The wish · ${wish}`, cardW - 34 * sc, TYPE.ui * sc, 600)) {
+        rows.push({ str: ln, color: "#7a3f2b", weight: 700 });
+      }
+    }
     if (this.best > 0) {
       rows.push({
         str: `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}`,
@@ -3268,116 +3352,340 @@ export class Game {
   private updateFinale(dt: number) {
     const f = this.finale;
     f.t += dt;
-    if (f.phase === "wish") {
-      if (f.holding) {
-        f.hold += dt;
-        if (f.hold >= 1.15) {
-          f.phase = "blow";
-          f.hold = 0;
-          this.audio.fanfare();
-          this.addHearts(this.kari.x, this.kari.y - 90, 14);
-          this.notify("Now blow them all out!", "milestone");
+    if (f.lean > 0) f.lean = Math.max(0, f.lean - dt / 0.5);
+    if (f.tick > 0) f.tick = Math.max(0, f.tick - dt / 0.28);
+    if (f.pressT > 0) {
+      f.pressT = Math.max(0, f.pressT - dt);
+      if (f.pressT === 0) f.press = -1;
+    }
+    if (f.phase === "blow") {
+      // hold to fill up with air, let go to spend it
+      if (f.holding && f.breath < 1) f.breath = Math.min(1, f.breath + dt / BREATH_TIME);
+      // the puff is still going: one candle at a time, and the numeral ticks
+      if (f.queue > 0) {
+        f.extT += dt * EXTINGUISH_RATE;
+        while (f.extT >= 1 && f.queue > 0) {
+          f.extT -= 1;
+          f.queue -= 1;
+          this.extinguishOne();
         }
-      } else {
-        f.hold = Math.max(0, f.hold - dt * 2.5);
       }
-    } else if (f.phase === "blow") {
-      if (f.candles > 0 && Math.random() < dt * 2.4) {
-        const st = this.finaleStage();
-        const cakeY = st.tableY - 74 * st.s;
-        this.pushSpark({
-          x: st.cx + (Math.random() - 0.5) * 46 * st.s,
-          y: cakeY + Math.random() * 10,
-          vx: (Math.random() - 0.5) * 10,
-          vy: -22 - Math.random() * 18,
-          life: 1.4,
-          max: 2.4,
-          size: 2.4 + Math.random() * 2.6,
-          color: "rgba(232,224,210,0.4)",
-          kind: "dot",
-          rot: 0,
-          vr: 0,
-          grav: -6,
-          drag: 0.5,
-        });
-      }
+    } else if (f.phase === "wish") {
+      f.chooseT += dt;
     } else if (f.phase === "cheer") {
       f.cheerT += dt;
-      if (f.cheerT > 2.8) this.startEnd();
+      // the chip is the way on; this is only so a round can never stall
+      if (f.cheerT > 6.5) this.startEnd();
+    }
+  }
+
+  /**
+   * One candle out. The smoke curls where it stood, the numeral ticks down, and
+   * the last one is the loudest: the fireworks go up now, before the wish.
+   */
+  private extinguishOne() {
+    const f = this.finale;
+    if (f.candles <= 0) return;
+    f.candles -= 1;
+    f.tick = this.reduceMotion ? 0 : 1;
+    this.audio.click();
+    const st = this.finaleStage();
+    const cakeY = st.tableY - 62 * st.s;
+    this.pushSpark({
+      x: st.cx + (Math.random() - 0.5) * 44 * st.s,
+      y: cakeY,
+      vx: (Math.random() - 0.5) * 9,
+      vy: -20 - Math.random() * 14,
+      life: 1.3,
+      max: 2.2,
+      size: 2.4 + Math.random() * 2.4,
+      color: "rgba(232,224,210,0.42)",
+      kind: "dot",
+      rot: 0,
+      vr: 0,
+      grav: -6,
+      drag: 0.5,
+    });
+    if (f.candles === 0) {
+      f.phase = "wish";
+      f.chooseT = 0;
+      this.audio.firework();
+      this.buzz([16, 26, 16, 26, 34]);
+      for (let i = 0; i < 70; i++) this.addConfetti(this.w / 2, this.h * 0.18, 1, true);
+      for (let i = 0; i < 6; i++) this.launchFirework();
+      this.notify("Forty-one candles, all at once. Now pick a wish.", "milestone");
     }
   }
 
   private finalePointerDown(x: number, y: number) {
-    if (!this.hit(x, y, this.blowBtn())) return;
-    if (this.finale.phase === "wish") {
-      this.finale.holding = true;
-      this.audio.click();
+    const f = this.finale;
+    if (f.phase === "blow") {
+      // the finger on the button is the breath: hold it, then let go
+      if (this.hit(x, y, this.blowBtn())) {
+        f.holding = true;
+        this.audio.breathIn();
+      }
       return;
     }
-    if (this.finale.phase === "blow") this.blowPuff();
-    else if (this.finale.phase === "cheer") this.startEnd();
+    if (f.phase === "wish") {
+      // the cards are still arriving for a third of a second, and the thumb
+      // that just finished the last puff is sitting where they land
+      if (f.chooseT < 0.35) return;
+      const cards = this.wishCards();
+      for (let i = 0; i < cards.length; i++) {
+        if (this.hitRect(x, y, cards[i].rect, 6 * this.hud)) {
+          f.press = i;
+          f.pressT = 0.16;
+          this.pickWish(cards[i].key);
+          return;
+        }
+      }
+      return;
+    }
+    if (f.phase === "cheer" && this.hitRect(x, y, this.endChipRect(), 8 * this.hud)) this.startEnd();
   }
 
-  private blowPuff() {
-    const f = this.finale;
-    if (f.phase === "blow" && f.candles > 0) {
-      const count = f.candles > 12 ? 5 : f.candles > 6 ? 4 : 3;
-      f.candles = Math.max(0, f.candles - count);
-      this.audio.blow();
-      this.audio.pop();
-      if (!this.reduceMotion) this.shake = 0.25;
-      this.kari.waveT = 0;
-      const st = this.finaleStage();
-      const hx = st.cx - 118 * st.s + 12 * st.s;
-      const hy = st.feet - 74 * 2.1 * st.s;
-      const cakeY = st.tableY - 58 * st.s;
-      const ang = Math.atan2(cakeY - hy, st.cx - hx);
-      for (let i = 0; i < 16; i++) {
-        const spread = ang + (Math.random() - 0.5) * 0.5;
-        const sp = 110 + Math.random() * 150;
-        this.pushSpark({
-          x: hx + (Math.random() - 0.5) * 8,
-          y: hy + (Math.random() - 0.5) * 10,
-          vx: Math.cos(spread) * sp,
-          vy: Math.sin(spread) * sp,
-          life: 0.55 + Math.random() * 0.4,
-          max: 0.95,
-          size: 2 + Math.random() * 5,
-          color: "rgba(246,241,228,0.5)",
-          kind: "dot",
-          rot: 0,
-          vr: 0,
-          grav: -6,
-          drag: 1.6,
-        });
-      }
-      for (let i = 0; i < 6; i++) {
-        this.pushSpark({
-          x: st.cx + (Math.random() - 0.5) * 52 * st.s,
-          y: cakeY,
-          vx: (Math.random() - 0.5) * 18,
-          vy: -18 - Math.random() * 24,
-          life: 1.2 + Math.random() * 0.8,
-          max: 2,
-          size: 2.6 + Math.random() * 3,
-          color: "rgba(226,220,208,0.45)",
-          kind: "dot",
-          rot: 0,
-          vr: 0,
-          grav: -8,
-          drag: 0.5,
-        });
-      }
-      if (f.candles === 0) {
-        f.phase = "cheer";
-        f.cheerT = 0;
-        this.audio.fanfare();
-        this.notify("Forty-one candles. Zero left. Wish granted.", "milestone");
-        for (let i = 0; i < 80; i++) this.addConfetti(this.w / 2, this.h * 0.2, 1, true);
-        for (let i = 0; i < 6; i++) this.launchFirework();
-        this.buzz([20, 40, 20, 40, 40]);
-      }
+  /** One tap, one keepsake: stored, printed on the album page, on the end card. */
+  private pickWish(key: WishKey) {
+    const w = WISHES.find((x) => x.key === key);
+    if (!w) return;
+    this.wish = key;
+    try {
+      localStorage.setItem("foc_wish", key);
+    } catch {
+      /* private mode */
     }
+    const f = this.finale;
+    f.phase = "cheer";
+    f.cheerT = 0;
+    f.press = -1;
+    f.pressT = 0;
+    this.audio.fanfare();
+    this.buzz([16, 26, 16, 26, 38]);
+    for (let i = 0; i < 60; i++) this.addConfetti(this.w / 2, this.h * 0.16, 1, true);
+    for (let i = 0; i < 3; i++) this.launchFirework();
+    this.notify(`Wish made: ${w.line.toLowerCase()}.`, "milestone");
+  }
+
+  /**
+   * The puff. The longer the breath was held, the more candles it takes, and
+   * they go out one at a time from `updateFinale` rather than all at once.
+   */
+  private blowPuff(strength = 0.9) {
+    const f = this.finale;
+    if (f.phase !== "blow") return;
+    const take = Math.min(f.candles, clamp(2 + Math.round(clamp(strength, 0, 1) * 7), 2, 9));
+    if (take <= 0) return;
+    f.queue += take;
+    f.extT = 0;
+    f.lean = 1;
+    this.audio.blow();
+    this.kari.waveT = 0;
+    if (!this.reduceMotion) this.shake = 0.18;
+    const st = this.finaleStage();
+    const hx = st.cx - 118 * st.s + 12 * st.s;
+    const hy = st.feet - 74 * 2.1 * st.s;
+    const cakeY = st.tableY - 58 * st.s;
+    const ang = Math.atan2(cakeY - hy, st.cx - hx);
+    for (let i = 0; i < 14; i++) {
+      const spread = ang + (Math.random() - 0.5) * 0.5;
+      const sp = 110 + Math.random() * 150;
+      this.pushSpark({
+        x: hx + (Math.random() - 0.5) * 8,
+        y: hy + (Math.random() - 0.5) * 10,
+        vx: Math.cos(spread) * sp,
+        vy: Math.sin(spread) * sp,
+        life: 0.55 + Math.random() * 0.4,
+        max: 0.95,
+        size: 2 + Math.random() * 5,
+        color: "rgba(246,241,228,0.5)",
+        kind: "dot",
+        rot: 0,
+        vr: 0,
+        grav: -6,
+        drag: 1.6,
+      });
+    }
+  }
+
+  /**
+   * The three wishes, laid on the floor in front of the cake: measured from
+   * their own lines, with the little mark dropped when the window is too short
+   * to keep it.
+   */
+  private wishCards(): WishCard[] {
+    const s = this.hud;
+    const pad = 14 * s;
+    const gap = 10 * s;
+    const avail = Math.max(200 * s, this.w - pad * 2 - this.inset.left - this.inset.right);
+    const cw = (avail - gap * 2) / 3;
+    const textW = cw - 22 * s;
+    const lines = WISHES.map((w) => wrapText(this.ctx, w.line, textW, TYPE.ui * s, 600));
+    const linesN = Math.max(1, ...lines.map((l) => l.length));
+    const st = this.finaleStage();
+    const bottom = this.h - 20 * s - this.inset.bottom;
+    // the floor band is the room they get; a shorter window gives up the mark
+    const room = bottom - st.henFeet - 12 * st.s;
+    // both tiers clear the 44px tap target: the mark is what gets dropped
+    const tiers = [
+      { padY: 12 * s, glyphH: 30 * s },
+      { padY: 12 * s, glyphH: 0 },
+    ];
+    let tier = tiers[0];
+    if (tier.padY * 2 + tier.glyphH + linesN * WL_LINE * s > room) tier = tiers[1];
+    const h = tier.padY * 2 + tier.glyphH + linesN * WL_LINE * s;
+    const x0 = pad + this.inset.left;
+    return WISHES.map((w, i) => ({
+      key: w.key,
+      glyph: w.glyph,
+      lines: lines[i],
+      glyphH: tier.glyphH,
+      rect: { x: x0 + i * (cw + gap), y: bottom - h, w: cw, h },
+    }));
+  }
+
+  /** The finale's one action once the wish is made. */
+  private endChipRect(): HudRect {
+    const s = this.hud;
+    const w = Math.max(168 * s, chipWidth(this.ctx, "See the photo", s));
+    const h = 54 * s;
+    return { x: this.w / 2 - w / 2, y: this.h - 22 * s - this.inset.bottom - h, w, h };
+  }
+
+  /** The candle count: a Fraunces numeral, and the only number on this screen. */
+  private candleCounter() {
+    const s = this.hud;
+    const num = String(this.finale.candles);
+    const nw = textWidth(this.ctx, num, TYPE.display * s, 700, "Fraunces, Georgia, serif");
+    const lw = textWidth(this.ctx, "candles", TYPE.ui * s, 600);
+    const pad = 16 * s;
+    const w = pad + 18 * s + 8 * s + nw + 10 * s + lw + pad;
+    return { x: this.w / 2 - w / 2, y: 12 * s + this.inset.top, w, h: 56 * s, num, nw };
+  }
+
+  private drawCandleCounter(ctx: CanvasRenderingContext2D) {
+    const f = this.finale;
+    const s = this.hud;
+    const c = this.candleCounter();
+    const pop = this.reduceMotion ? 0 : f.tick;
+    const mid = c.y + c.h / 2;
+    ctx.save();
+    ctx.fillStyle = "rgba(18,11,8,0.3)";
+    rrect(ctx, c.x + 1.5 * s, c.y + 2.5 * s, c.w, c.h, c.h / 2);
+    ctx.fill();
+    ctx.fillStyle = TOK.panel;
+    rrect(ctx, c.x, c.y, c.w, c.h, c.h / 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(247,233,207,0.24)";
+    ctx.lineWidth = 1.4 * s;
+    ctx.stroke();
+    flame(ctx, c.x + 16 * s + 9 * s, mid + 7 * s, 13 * s + Math.sin(this.time * 6) * 1.5 * s, this.time, 3);
+    const numX = c.x + 16 * s + 18 * s + 8 * s;
+    ctx.save();
+    ctx.translate(numX + c.nw / 2, mid);
+    const k = 1 + pop * 0.16;
+    ctx.scale(k, k);
+    text(ctx, c.num, -c.nw / 2, 1 * s, TYPE.display * s, pop > 0.45 ? "#fff3d6" : TOK.beeswax, {
+      weight: 700,
+      font: "Fraunces, Georgia, serif",
+    });
+    ctx.restore();
+    text(ctx, "candles", numX + c.nw + 10 * s, mid + 1 * s, TYPE.ui * s, rgba(TOK.parchment, 0.7), {
+      weight: 600,
+    });
+    ctx.restore();
+  }
+
+  /** The wish cards themselves, arriving one after the next. */
+  private drawWishCards(ctx: CanvasRenderingContext2D) {
+    const f = this.finale;
+    const s = this.hud;
+    const cards = this.wishCards();
+    if (!cards.length) return;
+    const cap = this.reduceMotion ? 1 : clamp((f.chooseT - 0.2) / 0.4, 0, 1);
+    if (cap > 0.01) {
+      text(ctx, "Pick a wish", this.w / 2, cards[0].rect.y - 18 * s, TYPE.ui * s, "rgba(255,240,214,0.95)", {
+        align: "center",
+        weight: 700,
+        stroke: "rgba(50,30,20,0.6)",
+        strokeWidth: 4,
+        alpha: cap,
+      });
+    }
+    cards.forEach((c, i) => {
+      const p = this.reduceMotion ? 1 : clamp((f.chooseT - i * 0.08) / 0.34, 0, 1);
+      if (p <= 0.01) return;
+      const ease = p * p * (3 - 2 * p);
+      const pressed = f.press === i && f.pressT > 0 ? clamp(f.pressT / 0.16, 0, 1) : 0;
+      const ccx = c.rect.x + c.rect.w / 2;
+      const ccy = c.rect.y + c.rect.h / 2;
+      ctx.save();
+      ctx.globalAlpha = ease;
+      ctx.translate(ccx, ccy + (1 - ease) * 12 * s);
+      const k = 1 - pressed * 0.05 + (1 - ease) * 0.03;
+      ctx.scale(k, k);
+      ctx.translate(-ccx, -ccy);
+      ctx.fillStyle = "rgba(18,11,8,0.34)";
+      rrect(ctx, c.rect.x + 2 * s, c.rect.y + 3 * s, c.rect.w, c.rect.h, 16 * s);
+      ctx.fill();
+      ctx.fillStyle = rgba(TOK.parchment, 0.98);
+      rrect(ctx, c.rect.x, c.rect.y, c.rect.w, c.rect.h, 16 * s);
+      ctx.fill();
+      ctx.strokeStyle = rgba(TOK.hearth, 0.55);
+      ctx.lineWidth = 1.6 * s;
+      ctx.stroke();
+      const innerH = c.glyphH + c.lines.length * WL_LINE * s;
+      const top = c.rect.y + (c.rect.h - innerH) / 2;
+      if (c.glyphH > 0) this.drawWishGlyph(ctx, c.glyph, ccx, top + 11 * s, s);
+      c.lines.forEach((ln, j) =>
+        text(ctx, ln, ccx, top + c.glyphH + WL_LINE * s * (j + 0.5), TYPE.ui * s, TOK.ink, {
+          align: "center",
+          weight: 600,
+        }),
+      );
+      ctx.restore();
+    });
+  }
+
+  /** Small marks, so the three wishes are told apart at a glance. */
+  private drawWishGlyph(ctx: CanvasRenderingContext2D, glyph: WishCard["glyph"], x: number, y: number, s: number) {
+    ctx.save();
+    ctx.strokeStyle = TOK.hearthDark;
+    ctx.lineCap = "round";
+    ctx.lineWidth = 2 * s;
+    if (glyph === "candle") {
+      flame(ctx, x, y + 9 * s, 15 * s + Math.sin(this.time * 5) * 1.2 * s, this.time, 5);
+      ctx.fillStyle = "#e9d6b8";
+      rrect(ctx, x - 2 * s, y + 9 * s, 4 * s, 8 * s, 1.6 * s);
+      ctx.fill();
+    } else if (glyph === "gate") {
+      ctx.beginPath();
+      ctx.moveTo(x - 11 * s, y + 10 * s);
+      ctx.lineTo(x - 11 * s, y - 6 * s);
+      ctx.moveTo(x + 11 * s, y + 10 * s);
+      ctx.lineTo(x + 11 * s, y - 6 * s);
+      ctx.moveTo(x - 11 * s, y - 4 * s);
+      ctx.lineTo(x + 11 * s, y - 4 * s);
+      ctx.moveTo(x - 11 * s, y + 4 * s);
+      ctx.lineTo(x + 11 * s, y + 4 * s);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(x - 12 * s, y + 8 * s);
+      ctx.lineTo(x - 12 * s, y - 5 * s);
+      ctx.lineTo(x - 5 * s, y - 5 * s);
+      ctx.lineTo(x - 1 * s, y - 9 * s);
+      ctx.lineTo(x + 5 * s, y - 9 * s);
+      ctx.lineTo(x + 9 * s, y - 5 * s);
+      ctx.lineTo(x + 12 * s, y - 5 * s);
+      ctx.lineTo(x + 12 * s, y + 8 * s);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y + 1 * s, 4.6 * s, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   private finaleStage() {
@@ -3610,11 +3918,40 @@ export class Game {
 
     const cakeY = ty - 22 * s;
     candleHalo(ctx, st.cx, cakeY - 54 * s, this.time);
-    cake(ctx, st.cx, cakeY, 1.2 * s, this.time, this.finale.candles, 41);
+    // the candle cluster tips away from her while the puff is going out
+    cake(ctx, st.cx, cakeY, 1.2 * s, this.time, this.finale.candles, 41, this.finale.lean * 0.26);
 
     const happy = this.finale.phase === "cheer";
+    const kx = st.cx - 118 * s;
+    const inhale = this.finale.phase === "blow" ? this.finale.breath : 0;
+    // the breath itself, from her mouth across to the cake
+    if (this.finale.lean > 0.03) {
+      const hx = kx + 12 * s;
+      const hy = st.feet - 74 * 2.1 * s;
+      const cakeTop = ty - 74 * s;
+      ctx.save();
+      ctx.globalAlpha = clamp(this.finale.lean, 0, 1) * 0.5;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 3; i++) {
+        const off = (i - 1) * 9 * s;
+        ctx.strokeStyle = i === 1 ? "rgba(255,250,232,0.95)" : "rgba(255,244,214,0.7)";
+        ctx.lineWidth = (3 - i * 0.6) * s;
+        ctx.beginPath();
+        ctx.moveTo(hx + 4 * s, hy + off * 0.5);
+        ctx.quadraticCurveTo((hx + st.cx) / 2, hy - 22 * s + off, st.cx - 10 * s, cakeTop + off * 0.6);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.save();
+    // she fills up with air, tips back a touch, then leans the whole breath out
+    ctx.translate(kx, st.feet);
+    ctx.rotate(-0.055 * inhale + 0.3 * this.finale.lean);
+    const fill = 1 + 0.03 * inhale - 0.015 * this.finale.lean;
+    ctx.scale(fill, fill);
+    ctx.translate(-kx, -st.feet);
     drawKari(ctx, {
-      x: st.cx - 118 * s,
+      x: kx,
       y: st.feet,
       facing: "right",
       phase: 0,
@@ -3625,6 +3962,7 @@ export class Game {
       wave: happy,
       blink: false,
     });
+    ctx.restore();
     drawEric(ctx, {
       x: st.cx + 124 * s,
       y: st.feet + 6 * s,
@@ -3704,11 +4042,8 @@ export class Game {
 
     const iy = this.inset.top;
     const s = this.hud;
-    const label = `${f.candles} CANDLES LEFT`;
-    const pw = textWidth(ctx, label, TYPE.ui * s, 700) + 70 * s;
-    drawPill(ctx, w / 2 - pw / 2, 14 + iy, pw, 40 * s, "rgba(43,29,22,0.7)");
-    iconCake(ctx, w / 2 - pw / 2 + 24 * s, 34 * s + iy, 11 * s, UI.gold);
-    text(ctx, label, w / 2 - pw / 2 + 46 * s, 34 * s + iy, TYPE.ui * s, UI.cream, { weight: 700 });
+    // the count is a numeral in Fraunces, and the only number on this screen
+    if (f.phase === "approach" || f.phase === "blow") this.drawCandleCounter(ctx);
     const lined = this.notes.active;
     if (lined) {
       drawNote(ctx, {
@@ -3723,41 +4058,32 @@ export class Game {
     }
 
     if (f.phase === "wish") {
-      const p = clamp(f.hold / 1.15, 0, 1);
+      this.drawWishCards(ctx);
+    } else if (f.phase === "blow") {
+      // the ring is the breath: it fills while the finger is down
       ctx.save();
-      ctx.strokeStyle = "rgba(232,196,107,0.35)";
+      ctx.strokeStyle = "rgba(232,196,107,0.3)";
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, Math.PI * 1.5);
+      ctx.arc(b.x, b.y, b.r + 8, 0, TAU);
       ctx.stroke();
-      ctx.strokeStyle = UI.gold;
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * p);
-      ctx.stroke();
+      if (f.breath > 0.01) {
+        ctx.strokeStyle = UI.gold;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * clamp(f.breath, 0, 1));
+        ctx.stroke();
+      }
       ctx.restore();
-      text(ctx, "MAKE A WISH", w / 2, b.y - 104, TYPE.ui * s, UI.cream, {
+      text(ctx, f.holding ? "let go to blow" : "hold to breathe in", w / 2, b.y - 80, TYPE.ui * s, "rgba(255,240,214,0.92)", {
         align: "center",
         weight: 700,
-        stroke: "rgba(40,24,16,0.7)",
+        stroke: "rgba(50,30,20,0.6)",
         strokeWidth: 4,
       });
-      text(ctx, "hold the button", w / 2, b.y - 82, TYPE.ui * s, "rgba(247,233,207,0.7)", {
-        align: "center",
-        weight: 600,
-      });
       drawRoundButton(ctx, {
         ...b,
-        label: "Wish",
-        primary: true,
-        pressed: f.holding,
-        icon: (c, x, y, s, col) => {
-          heart(c, x, y, s, col);
-        },
-      });
-    } else if (f.phase === "blow") {
-      drawRoundButton(ctx, {
-        ...b,
-        label: "Blow",
+        label: f.holding ? "Breathing" : "Blow",
         primary: true,
         pressed: f.holding,
         icon: (c, x, y, s, col) => {
@@ -3781,9 +4107,31 @@ export class Game {
         stroke: "rgba(60,32,22,0.75)",
         strokeWidth: 6,
       });
-      text(ctx, "forty-one candles, all at once", w / 2, h * 0.3 + 34, TYPE.ui * s, "rgba(255,240,214,0.8)", {
+      text(ctx, "forty-one candles, all at once", w / 2, h * 0.3 + 34, TYPE.ui * s, "rgba(255,246,226,0.94)", {
         align: "center",
         weight: 600,
+        stroke: "rgba(60,32,22,0.7)",
+        strokeWidth: 4,
+      });
+      const wish = this.wishLine();
+      if (wish) {
+        text(ctx, `the wish · ${wish.toLowerCase()}`, w / 2, h * 0.3 + 62, TYPE.ui * s, "#fff3d6", {
+          align: "center",
+          weight: 700,
+          stroke: "rgba(60,32,22,0.7)",
+          strokeWidth: 4,
+        });
+      }
+      const chip = this.endChipRect();
+      drawChip(ctx, {
+        x: chip.x,
+        y: chip.y,
+        w: chip.w,
+        h: chip.h,
+        label: "See the photo",
+        scale: s,
+        tone: "hearth",
+        alpha: clamp((f.cheerT - 0.4) / 0.6, 0, 1),
       });
       ctx.restore();
     }
@@ -4116,7 +4464,7 @@ export class Game {
       this.belma.x = 850;
       this.belma.y = 810;
       this.cam = { x: 900, y: 790, zoom: this.cam.zoom };
-    } else if (mode === "finale" || mode === "end") {
+    } else if (mode === "finale" || mode === "end" || mode === "wish") {
       this.cats.forEach((c) => this.joinCat(c));
       this.hens.forEach((h) => (h.state = "cooped"));
       this.allGathered = true;
@@ -4124,8 +4472,19 @@ export class Game {
       this.lightsOn = true;
       this.startFinale();
       this.dialog = null;
+      // a play-mode line has no business in the captured scene
+      this.notes.clear();
       this.finale.phase = "blow";
+      if (mode === "wish") {
+        // the cards, for the harness and the docs: without waiting out 41 candles
+        this.finale.candles = 0;
+        this.finale.queue = 0;
+        this.finale.phase = "wish";
+        this.finale.chooseT = 2;
+      }
       if (mode === "end") {
+        // a keepsake to look at, so the doc capture shows the line it prints
+        if (!this.wish) this.wish = "photo";
         this.finale.candles = 0;
         this.finale.phase = "cheer";
         this.elapsed = 512;

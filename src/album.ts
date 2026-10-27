@@ -191,6 +191,8 @@ export interface AlbumView {
   tab: 0 | 1;
   inHand: string[];
   sound: boolean;
+  /** The wish Kari made. The page keeps it, the way a keepsake would. */
+  wish?: string | null;
 }
 
 export interface AlbumLayout {
@@ -244,7 +246,12 @@ export function drawAlbum(
   const inner = bw - padx * 2;
   const avail = o.h - 24 * s - o.pad.top - o.pad.bottom;
   const showStamp = o.view.tab === 0 && o.view.crew.length > 0 && found(o.view.crew) === o.view.crew.length;
-  const headH = 30 * s + LINE * s + 24 * s;
+  // the wish is part of the page, measured before the rows so nothing overlaps
+  const wishLines = o.view.wish
+    ? wrapClamp(ctx, `the wish · ${o.view.wish.toLowerCase()}`, inner, TYPE.ui * s, 700, 2)
+    : [];
+  const wishH = wishLines.length ? wishLines.length * LINE * s + 8 * s : 0;
+  const headH = 30 * s + LINE * s + 24 * s + wishH;
   const tabH = 48 * s + 10 * s;
   const chipH = 44 * s;
   const stampH = showStamp ? LINE * s + 10 * s : 0;
@@ -335,6 +342,13 @@ export function drawAlbum(
   const hand = o.view.inHand.length ? `in hand: ${o.view.inHand.join(", ")}` : "empty handed";
   const info = `${found(o.view.crew)} of ${o.view.crew.length} cats  ·  ${found(o.view.flock)} of ${o.view.flock.length} birds  ·  ${hand}`;
   text(ctx, info, bx + padx, by + 16 * s + 30 * s + 13 * s, TYPE.ui * s, rgba(TOK.ink, 0.72), { weight: 600 });
+  if (wishLines.length) {
+    let wy = by + 16 * s + 30 * s + 13 * s + LINE * s + 4 * s;
+    for (const ln of wishLines) {
+      text(ctx, ln, bx + padx, wy, TYPE.ui * s, "#7a3f2b", { weight: 700 });
+      wy += LINE * s;
+    }
+  }
 
   // ---- tabs ---------------------------------------------------------
   const tabs: Rect[] = [];
