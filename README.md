@@ -15,8 +15,7 @@ synthesised at runtime. There are no image or audio files.
 | ![porch](artifacts/gameplay.png) | ![herding](artifacts/herding.png) |
 | ![the album](artifacts/album.png) | ![the flock page](artifacts/album-flock.png) |
 | ![Belma](artifacts/belma.png) | ![finale](artifacts/finale.png) |
-
-![end screen](artifacts/portrait.png)
+| ![the wish](artifacts/finale-wish.png) | ![end screen](artifacts/portrait.png) |
 
 ## Play on Android
 
@@ -38,8 +37,9 @@ are included, so the installed app works with no network.
 | The album (both pages, help, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
 | Mute | **Sound** in the album | M |
 
-Tap dialogue boxes to advance. In the finale, hold the button to make a wish,
-then tap to blow out all 41 candles.
+Tap dialogue boxes to advance. In the finale, hold the button to breathe in and
+let go to blow the candles out one at a time — all 41 of them, counted in the
+corner — then pick one of three wishes. The album remembers it.
 
 ## The cast
 
@@ -70,7 +70,8 @@ one for the nine birds, each with a drawn portrait, a name and a breed. Being
 close to a wild cat — or to a loose hen — files them in as *met*; gathering
 them turns the card *found* and unlocks the line of writing underneath. A find
 also flips a card in mid-round, prints in the ribbon, and plays that
-character's own five notes: all sixteen are different.
+character's own five notes: all sixteen are different. The wish from the finale
+is printed at the top of the page, so the keepsake outlives the round.
 
 Full story, rules, level design and animation notes: [DESIGN.md](DESIGN.md).
 
@@ -89,7 +90,7 @@ Development-only scene jumps (useful while working on art):
 
 ```
 /?scene=garden   /?scene=hens   /?scene=pond
-/?scene=cats     /?scene=finale /?scene=end
+/?scene=cats     /?scene=finale /?scene=wish /?scene=end
 ```
 
 These are compiled out of production builds.

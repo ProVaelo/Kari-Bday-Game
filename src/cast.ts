@@ -2429,7 +2429,17 @@ export function dustPuff(ctx: Ctx, x: number, y: number, t: number, color = "rgb
 /* Cake + candles                                                      */
 /* ------------------------------------------------------------------ */
 
-export function cake(ctx: Ctx, x: number, y: number, s: number, t: number, candlesLit: number, totalCandles: number) {
+export function cake(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  s: number,
+  t: number,
+  candlesLit: number,
+  totalCandles: number,
+  /** Radians the whole candle cluster tips by — the wind of a puff. */
+  lean = 0,
+) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
@@ -2496,7 +2506,14 @@ export function cake(ctx: Ctx, x: number, y: number, s: number, t: number, candl
     ctx.restore();
   }
 
-  // 41 candles in three arcs
+  // 41 candles in three arcs. A puff tips the whole cluster away: the rotation
+  // is taken about the icing, so the little wax bases stay where they are.
+  if (lean !== 0) {
+    ctx.save();
+    ctx.translate(0, -26);
+    ctx.rotate(lean);
+    ctx.translate(0, 26);
+  }
   const shown = Math.min(totalCandles, 41);
   for (let i = 0; i < shown; i++) {
     const ring = i < 14 ? 0 : i < 28 ? 1 : 2;
@@ -2530,6 +2547,7 @@ export function cake(ctx: Ctx, x: number, y: number, s: number, t: number, candl
       ctx.stroke();
     }
   }
+  if (lean !== 0) ctx.restore();
   ctx.restore();
 }
 

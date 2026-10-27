@@ -403,6 +403,11 @@ export class AudioKit {
     this.fx({ freq: 1250, dur: 0.12, type: "sine", gain: 0.05, slideTo: 1750, when: now + 0.14 });
   }
 
+  /** An intake of breath: filtered noise rising, held as long as the finger is. */
+  breathIn() {
+    this.noiseBurst(0.05, 0.42, 620, "bandpass", undefined, 1900);
+  }
+
   blow() {
     this.noiseBurst(0.11, 0.3, 900, "lowpass", undefined, 300);
   }

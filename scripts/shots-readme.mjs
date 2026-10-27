@@ -5,7 +5,8 @@
  *   npm run shots      # in another
  *
  * Writes straight into artifacts/: title, gameplay, herding, album,
- * album-flock, belma, finale and portrait. The in-game shots use a 412x839 CSS
+ * album-flock, belma, finale, finale-wish and portrait. The in-game shots use a
+ * 412x839 CSS
  * viewport at 2x, which is what the existing 824x1678 images were captured at.
  *
  * The game paints everything at runtime, so the captures are deterministic
@@ -103,6 +104,18 @@ await hold("ArrowRight", 4000);
 await page.waitForTimeout(3000);
 await shot("herding");
 
+// The page prints the wish it keeps, so the captures from here on show one:
+// `foc_wish` is what a real finale writes (the finale harness proves the real
+// pick). Setting it and reloading only means the doc images show the keepsake.
+await page.evaluate(() => localStorage.setItem("foc_wish", "photo"));
+await page.reload({ waitUntil: "networkidle" });
+await page.waitForTimeout(1500);
+const kept = await page.evaluate(() => window.__game.wishLine());
+if (kept !== "That we get one more photo") {
+  console.error("the album capture would not show the wish:", kept);
+  process.exit(1);
+}
+
 // ---- the album, opened from the ribbon --------------------------------
 // The cats scene starts with the whole crew gathered, so this is the crew
 // page at its most complete, stamp and all. The tap is asserted rather than
@@ -131,10 +144,15 @@ if (tabs.length === 2) {
 }
 await shot("album-flock");
 
-// ---- finale (blow out the candles) -------------------------------------
+// ---- finale: 41 candles lit --------------------------------------------
 await page.goto(`${base}/?scene=finale`, { waitUntil: "networkidle" });
 await page.waitForTimeout(1500);
 await shot("finale");
+
+// ---- finale: the three wishes, once the cake is dark -------------------
+await page.goto(`${base}/?scene=wish`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1500);
+await shot("finale-wish");
 
 // ---- end card ----------------------------------------------------------
 await page.goto(`${base}/?scene=end`, { waitUntil: "networkidle" });
