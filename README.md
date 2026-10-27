@@ -2,8 +2,8 @@
 
 A complete, fully animated birthday adventure for Android (installable web app).
 It's November 2nd. Eric has a surprise dinner planned for 6 PM, the cats have
-scattered across the homestead, and all nine hens are out of the coop. You are
-Kari. Round up the crew before cake.
+scattered across the homestead, and the whole flock is out of the coop — eight
+hens and Rambo the rooster. You are Kari. Round up the crew before cake.
 
 Everything — characters, world, animation, music, sound — is drawn and
 synthesised at runtime. There are no image or audio files.
@@ -45,17 +45,22 @@ then tap to blow out all 41 candles.
 - **Kari** — 41 today. Dirty blonde, thin, cardigan, endless patience.
 - **Eric** — her boyfriend and partner. Tall, medium build, brown hair, flour on
   his apron. Guarding the cake.
-- **Belma** — a brindle Mountain Cur. Opened the coop gate "helping". Now
-  your herding partner; press CALL near the hens to send her.
-- **Garfield** — orange cat. Moves only for lasagna.
-- **Charles & Max** — black-and-white brothers. Bolt if you crowd them; call
+- **Belma** — a brindle Mountain Cur with a proper dog build: deep chest, tuck-
+  up, jointed legs, wedge head and long muzzle. Opened the coop gate "helping".
+  Now your herding partner; press CALL near the flock to send her.
+- **Garfield** — orange tabby. Moves only for lasagna.
+- **Charles & Max** — the black-and-white brothers. Bolt if you crowd them; call
   when both are inside the ring.
-- **Pree Pree** — tiny tri-colour kitten. Hides in the pond reeds; stand still.
-- **Pheoby** — adult tri-colour queen. Needs the feather wand from the hay bale.
-- **Ella** — gray and skittish. Walk, never run.
+- **Pree Pree** — tiny black-and-white tabby kitten (white body, black saddle
+  and ringed tail). Hides in the pond reeds; stand still.
+- **Pheoby** — seal-point Himalayan queen, ivory coat with a dark mask, ears,
+  legs and tail. Needs the feather wand from the hay bale.
+- **Ella** — gray tabby and skittish. Walk, never run.
 - **Frank** — Persian. Exactly three pets, on the porch bench.
-- **Nine hens** — Henrietta, Nugget, Biscuit, Pip, Dumpling, Maple, Cheddar,
-  Waffles and Clucks-a-Lot. Herd them through the coop gate.
+- **The flock** — eight hens (Henrietta the black-and-white, Nugget and Maple
+  the golden, Biscuit, Pip and Dumpling the black, Cheddar and Waffles the
+  lavender brown) plus **Rambo**, the red-and-black rooster. Herd them all
+  through the coop gate.
 
 Full story, rules, level design and animation notes: [DESIGN.md](DESIGN.md).
 
@@ -83,6 +88,8 @@ These are compiled out of production builds.
 - Canvas 2D, hand-rolled engine (fixed camera follow, particle system,
   gesture-friendly input, PWA offline cache).
 - The homestead is painted once into a 1.6× offscreen canvas; characters are
-  drawn as animated vector shapes every frame.
+  drawn as animated vector shapes every frame — smooth bezier silhouettes,
+  tapered tubes for limbs and tails, layered gradients for volume, and coat,
+  fur and feather detail clipped to each body. No rectangles, no stick limbs.
 - Music and SFX come from a small WebAudio synthesiser (waltz loop + 20 sounds).
 - No runtime dependencies beyond the build tooling.

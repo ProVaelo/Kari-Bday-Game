@@ -428,35 +428,57 @@ export function iconHelp(ctx: Ctx, x: number, y: number, s: number, color: strin
 export function iconDog(ctx: Ctx, x: number, y: number, s: number, color: string) {
   ctx.save();
   ctx.translate(x, y);
+  const ink = "rgba(38,24,16,0.7)";
+  // pendulous ears behind the skull
+  ctx.fillStyle = "rgba(58,38,24,0.9)";
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(d * s * 0.3, -s * 0.46);
+    ctx.bezierCurveTo(d * s * 0.92, -s * 0.56, d * s * 1.02, s * 0.2, d * s * 0.7, s * 0.62);
+    ctx.bezierCurveTo(d * s * 0.44, s * 0.56, d * s * 0.26, s * 0.02, d * s * 0.3, -s * 0.46);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // skull, narrowing to a muzzle
+  ctx.beginPath();
+  ctx.moveTo(-s * 0.58, -s * 0.1);
+  ctx.bezierCurveTo(-s * 0.62, -s * 0.62, s * 0.62, -s * 0.62, s * 0.58, -s * 0.1);
+  ctx.bezierCurveTo(s * 0.56, s * 0.28, s * 0.34, s * 0.5, 0, s * 0.52);
+  ctx.bezierCurveTo(-s * 0.34, s * 0.5, -s * 0.56, s * 0.28, -s * 0.58, -s * 0.1);
+  ctx.closePath();
   ctx.fillStyle = color;
-  // floppy ears
+  ctx.fill();
+  // muzzle + blaze
   ctx.beginPath();
-  ctx.ellipse(-s * 0.62, -s * 0.16, s * 0.24, s * 0.48, -0.28, 0, TAU);
+  ctx.moveTo(-s * 0.26, s * 0.1);
+  ctx.bezierCurveTo(-s * 0.28, s * 0.46, s * 0.28, s * 0.46, s * 0.26, s * 0.1);
+  ctx.bezierCurveTo(s * 0.12, s * 0.02, -s * 0.12, s * 0.02, -s * 0.26, s * 0.1);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(255,250,240,0.55)";
   ctx.fill();
+  // eyes, brow and nose
+  ctx.fillStyle = ink;
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(d * s * 0.24, -s * 0.16, s * 0.09, s * 0.11, 0, 0, TAU);
+    ctx.fill();
+  }
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1, s * 0.07);
+  ctx.lineCap = "round";
+  for (const d of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(d * s * 0.36, -s * 0.34);
+    ctx.quadraticCurveTo(d * s * 0.22, -s * 0.42, d * s * 0.1, -s * 0.35);
+    ctx.stroke();
+  }
   ctx.beginPath();
-  ctx.ellipse(s * 0.62, -s * 0.16, s * 0.24, s * 0.48, 0.28, 0, TAU);
+  ctx.moveTo(-s * 0.09, s * 0.32);
+  ctx.bezierCurveTo(-s * 0.11, s * 0.5, s * 0.11, s * 0.5, s * 0.09, s * 0.32);
+  ctx.bezierCurveTo(s * 0.02, s * 0.26, -s * 0.02, s * 0.26, -s * 0.09, s * 0.32);
+  ctx.closePath();
+  ctx.fillStyle = ink;
   ctx.fill();
-  // head + muzzle
-  ell(ctx, 0, -s * 0.02, s * 0.56, s * 0.52);
-  ctx.fill();
-  ell(ctx, 0, s * 0.4, s * 0.3, s * 0.24);
-  ctx.fill();
-  // face
-  ctx.fillStyle = "rgba(40,24,16,0.62)";
-  ctx.beginPath();
-  ctx.arc(-s * 0.2, -s * 0.12, s * 0.09, 0, TAU);
-  ctx.arc(s * 0.2, -s * 0.12, s * 0.09, 0, TAU);
-  ctx.fill();
-  ell(ctx, 0, s * 0.36, s * 0.11, s * 0.08);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(40,24,16,0.55)";
-  ctx.lineWidth = Math.max(1, s * 0.08);
-  ctx.beginPath();
-  ctx.moveTo(0, s * 0.44);
-  ctx.quadraticCurveTo(0, s * 0.56, -s * 0.16, s * 0.54);
-  ctx.moveTo(0, s * 0.44);
-  ctx.quadraticCurveTo(0, s * 0.56, s * 0.16, s * 0.54);
-  ctx.stroke();
   ctx.restore();
 }
 

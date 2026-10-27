@@ -2,7 +2,7 @@
  * Forty-One Candles — the game.
  *
  * Kari's 41st birthday: Eric has a surprise dinner planned for 6 PM, but the
- * cats are scattered and nine hens are loose. Round everyone up, then get to
+ * cats are scattered and the flock is loose. Round everyone up, then get to
  * the cake. Belma the Mountain Cur is your herding partner.
  */
 import { AudioKit } from "./audio";
@@ -18,6 +18,7 @@ import {
   drawLasagna,
   drawWand,
   type CatKind,
+  type ChickenCoat,
   type Facing,
 } from "./cast";
 import {
@@ -102,7 +103,7 @@ interface HenEnt {
   fleeing: boolean;
   pecking: boolean;
   phase: number;
-  color: { body: string; wing: string; comb: string };
+  color: ChickenCoat;
   wanderT: number;
   wx: number;
   wy: number;
@@ -221,7 +222,7 @@ const CAT_DEFS: Array<{
   {
     key: "pheoby",
     name: "Pheoby",
-    kind: "calico",
+    kind: "himalayan",
     scale: 1.1,
     x: W.PHEOBY_SPOT.x,
     y: W.PHEOBY_SPOT.y,
@@ -265,7 +266,7 @@ const CAT_DEFS: Array<{
   {
     key: "pree",
     name: "Pree Pree",
-    kind: "calico",
+    kind: "bwtabby",
     scale: 0.72,
     x: W.PREE_SPOT.x,
     y: W.PREE_SPOT.y,
@@ -275,6 +276,7 @@ const CAT_DEFS: Array<{
   },
 ];
 
+/** Henrietta and seven hens, plus Rambo. Order matches CHICKEN_COLORS. */
 const HEN_NAMES = [
   "Henrietta",
   "Nugget",
@@ -284,7 +286,7 @@ const HEN_NAMES = [
   "Maple",
   "Cheddar",
   "Waffles",
-  "Clucks-a-Lot",
+  "Rambo",
 ];
 const HEN_SPOTS: Vec[] = [
   { x: 1160, y: 1080 },
@@ -813,12 +815,12 @@ export class Game {
     this.say(
       [
         { who: "Eric", text: "Happy birthday, Kari! You're up early — the party isn't until six.", look: "eric" },
-        { who: "Kari", text: "The cats are scattered and all nine hens are out of the coop. Belma is wearing a guilty face.", look: "kari" },
+        { who: "Kari", text: "The cats are scattered and the whole flock is out of the coop — even Rambo. Belma is wearing a guilty face.", look: "kari" },
         { who: "Eric", text: "Ah. The gate. She was helping. Anyway — I've got the cake. You get the crew?", look: "eric" },
         { who: "Belma", text: "Woof.", look: "belma" },
-        { who: "Eric", text: "Seven cats. Nine hens. Forty-one candles. I counted twice.", look: "eric" },
+        { who: "Eric", text: "Seven cats. Eight hens and a rooster. Forty-one candles. I counted twice.", look: "eric" },
       ],
-      () => this.toastNow("Round up 7 cats and herd 9 hens back to the coop", 5),
+      () => this.toastNow("Round up 7 cats and herd the flock back to the coop", 5),
     );
   }
 
@@ -1290,10 +1292,10 @@ export class Game {
         this.audio.cooped();
         this.addFeathers(hen.x, hen.y, 8);
         const count = this.hens.filter((h) => h.state === "cooped").length;
-        if (count === 3) this.toastNow("Three hens home. Six to go.", 3.4);
+        if (count === 3) this.toastNow("Three birds home. Six to go.", 3.4);
         else if (count === 6) this.toastNow("Six in the coop! Belma is very proud.", 3.4);
         else if (count === 9) {
-          this.toastNow("All nine hens are back in the coop!", 4.5);
+          this.toastNow("The whole flock is back in the coop!", 4.5);
           this.audio.fanfare();
         }
         this.shake = 0.4;
@@ -1815,7 +1817,7 @@ export class Game {
     this.audio.meow(cat.key === "pree" ? 1.6 : 1.05, cat.key === "pree");
     if (navigator.vibrate) navigator.vibrate(14);
     const all = this.cats.every((c) => c.state === "following");
-    if (all) this.toastNow("All seven cats! Now let's get the hens home.", 4.5);
+    if (all) this.toastNow("All seven cats! Now let's get the flock home.", 4.5);
   }
 
   private talkToEric() {
@@ -1836,7 +1838,7 @@ export class Game {
     if (hensLeft > 0) {
       lines.push({
         who: "Eric",
-        text: `${hensLeft} hen${hensLeft === 1 ? "" : "s"} loose in the barnyard. Take Belma — she's a natural at this.`,
+        text: `${hensLeft} bird${hensLeft === 1 ? "" : "s"} loose in the barnyard. Take Belma — she's a natural at this.`,
         look: "eric",
       });
     }
@@ -2339,9 +2341,9 @@ export class Game {
     const hensLeft = 9 - this.hens.filter((h) => h.state === "cooped").length;
     if (this.allGathered) return "Cake time! Head to the porch.";
     if (catsLeft > 0 && hensLeft > 0)
-      return `${catsLeft} cat${catsLeft === 1 ? "" : "s"} and ${hensLeft} hen${hensLeft === 1 ? "" : "s"} to go`;
+      return `${catsLeft} cat${catsLeft === 1 ? "" : "s"} and ${hensLeft} bird${hensLeft === 1 ? "" : "s"} to go`;
     if (catsLeft > 0) return `${catsLeft} cat${catsLeft === 1 ? "" : "s"} still out there`;
-    if (hensLeft > 0) return `${hensLeft} hen${hensLeft === 1 ? "" : "s"} still loose`;
+    if (hensLeft > 0) return `${hensLeft} bird${hensLeft === 1 ? "" : "s"} still loose`;
     return "Everyone's here!";
   }
 
@@ -2471,18 +2473,18 @@ export class Game {
       ly += 2;
     };
     line("Move: drag the left side of the screen (or WASD / arrows).", "#3a2318", 12, 600);
-    line("CALL: pspsps for cats. In the barnyard it sends Belma to herd the hens.", "#3a2318", 12, 600);
+    line("CALL: pspsps for cats. In the barnyard it sends Belma to herd the flock.", "#3a2318", 12, 600);
     line("DO: take, pet, feed, talk, shoo. The label shows what Kari will do.", "#3a2318", 12, 600);
     ly += 4;
     text(ctx, "THE CREW", lx, ly, 11, "#a04f35", { weight: 700 });
     ly += 18;
     line("Garfield — orange. Only moves for lasagna (porch table).", "#4a3020");
     line("Frank — Persian. Wants exactly three pets on the porch bench.", "#4a3020");
-    line("Pheoby — calico. Lure her with the feather wand from the hay bale.", "#4a3020");
-    line("Charles & Max — tuxedo brothers. Call when both are near.", "#4a3020");
+    line("Pheoby — Himalayan. Lure her with the feather wand from the hay bale.", "#4a3020");
+    line("Charles & Max — black-and-white brothers. Call when both are near.", "#4a3020");
     line("Ella — gray. Walk slowly; running scares her off.", "#4a3020");
-    line("Pree Pree — tiny calico. Stand still by the pond reeds.", "#4a3020");
-    line("Nine hens — herd them through the coop gate. Belma helps.", "#4a3020");
+    line("Pree Pree — tiny black-and-white tabby. Stand still by the reeds.", "#4a3020");
+    line("Eight hens and Rambo the rooster — herd them through the coop gate.", "#4a3020");
     ly += 4;
     line("NO FAILING — the party is at six, with or without the crew. Faster is just braver.", "#7a3f2b", 10.5, 600);
     text(ctx, "tap anywhere to close", w / 2, py + ph - 16, 10, "rgba(90,60,40,0.65)", {
@@ -2653,7 +2655,7 @@ export class Game {
     );
     text(
       ctx,
-      `7 cats  ·  9 hens  ·  Belma  ·  ${this.pets} pets given`,
+      `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`,
       cx,
       140,
       10,
@@ -3521,11 +3523,11 @@ export class Game {
     const cats: Array<{ k: CatKind; n: string }> = [
       { k: "orange", n: "Garfield" },
       { k: "tuxedo", n: "Charles" },
-      { k: "calico", n: "Pheoby" },
+      { k: "himalayan", n: "Pheoby" },
       { k: "persian", n: "Frank" },
       { k: "tuxedo", n: "Max" },
       { k: "gray", n: "Ella" },
-      { k: "calico", n: "Pree Pree" },
+      { k: "bwtabby", n: "Pree Pree" },
     ];
     cats.forEach((c, i) => {
       drawCat(ctx, {

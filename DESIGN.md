@@ -75,14 +75,17 @@ spotlight on the household.
 | **Charles & Max** | To stay together | They bolt when crowded | Called as a pair |
 | **Ella** | To feel safe | Fast feet | Learns Kari's slow walk |
 | **Pree Pree** | To not be perceived | Being tiny | Peek, then parade |
-| **The nine hens** | Snacks and gossip | A dog with a job | Home before six |
+| **Rambo** | To be noticed | Being a rooster among hens | Crows the party in |
+| **The eight hens** | Snacks and gossip | A dog with a job | Home before six |
 
-### The hen roster
+### The flock roster
 
-Henrietta (ringleader), Nugget (loud), Biscuit (always underfoot), Pip
-(smallest), Dumpling (round), Maple (golden), Cheddar (orange), Waffles
-(speckled), Clucks-a-Lot (does exactly that). They are drawn with nine distinct
-plumages and a shared flocking brain.
+Eight hens and one rooster. Henrietta (black and white, ringleader), Nugget
+(golden, loud), Biscuit, Pip and Dumpling (all black), Maple (golden), Cheddar
+and Waffles (both lavender brown), and **Rambo** — the rooster, red hackle over
+oil-black plumage, sickle tail, and a crow you can hear from the porch. They
+are drawn with distinct plumages and a shared flocking brain; the rooster runs
+the same herding logic at a slightly larger scale.
 
 ---
 
@@ -103,10 +106,12 @@ plumages and a shared flocking brain.
 - **Role:** tutorial voice, progress check, finale host.
 
 ### Belma — brindle Mountain Cur
-- **Look:** warm brown brindle coat with dark tiger stripes over body, haunches
-  and shoulder, tan legs and cheeks, white chest, blaze, paws and tail tip;
-  long floppy ears that swing when she trots; red polka-dot bandana; party hat
-  in the finale.
+- **Look:** a real dog silhouette — deep chest with a tuck-up, level back and
+  sloping croup, jointed legs with hocks and toes, a wedge head with a defined
+  brow, long level muzzle and black nose leather, pendulous triangular ears.
+  Warm brown brindle coat with soft irregular stripes, tan muzzle and legs,
+  white chest, blaze, paws and tail tip; red polka-dot bandana; party hat in
+  the finale.
 - **Animation:** trot with fast tail wag, sit, sniff, bark, pant, herd (ears
   back, low run), guilty face (unchanged, but you know).
 - **Gameplay:** follows Kari, barks, and on CALL in the barnyard becomes a
@@ -115,16 +120,18 @@ plumages and a shared flocking brain.
 ### The seven cats
 | Cat | Coat | Build | Signature |
 | --- | --- | --- | --- |
-| Garfield | orange tabby, cream chest | big, heavy | sleeps on the sun-warm flagstone; Zzz particles |
-| Charles | black-and-white tuxedo | lean | plays tag with Max; white blaze and socks |
+| Garfield | orange tabby, cream chest | big, heavy | mackerel stripes, sleeps on the sun-warm flagstone; Zzz particles |
+| Charles | black-and-white tuxedo | lean | plays tag with Max; white bib, blaze and socks |
 | Max | black-and-white tuxedo | lean | same, different rng patches |
-| Pree Pree | tri-colour calico | tiny (0.72×) | only eyes and rustling reeds until she trusts you |
-| Pheoby | tri-colour calico | tall, elegant | sits on the garden fence, tail flick, slow blink |
-| Ella | gray with white socks | slim | skittish, flees fast movement |
+| Pree Pree | small black-and-white tabby | tiny (0.72×) | white body with a black saddle, stripes and ringed tail; only eyes and rustling reeds until she trusts you |
+| Pheoby | seal-point Himalayan | tall, elegant | ivory body, dark seal mask, ears, legs and tail, blue eyes; sits on the garden fence, tail flick, slow blink |
+| Ella | gray tabby with white socks | slim | skittish, flees fast movement |
 | Frank | cream Persian | round, fluffy | flat face, grumpy brows, purr meter |
 
-All cats share one rig: body, haunch, four legs, swishing tail, head, ears,
-whiskers, mood eyes. Pattern, scale, fur length and behaviour are parameters.
+All cats share one rig: a bezier body with shoulder and haunch volume, four
+jointed legs, a tapered swishing tail, a fur-fringed head, ears, whiskers, mood
+eyes and a coat-marking pass (tabby, tuxedo, patches or points) clipped to the
+body and skull. Pattern, scale, fur length and behaviour are parameters.
 
 ### Other characters (world flavour)
 - **Maya** and **Len** — the guests; heard through the door at the finale.

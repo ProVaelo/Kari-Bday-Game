@@ -150,16 +150,25 @@ export function makeGrain(w: number, h: number, seed = 7) {
   return c;
 }
 
-/** Draws a soft organic blob (leaves, bushes, clouds). */
-export function blob(ctx: Ctx, x: number, y: number, r: number, wobble: number, seed: number, steps = 9) {
-  ctx.beginPath();
-  for (let i = 0; i <= steps; i++) {
+/**
+ * Draws a soft organic blob (leaves, bushes, clouds, canopies).
+ * The outline is a closed curve through the wobbled samples rather than a
+ * polygon, so foliage never shows hard flat edges.
+ */
+export function blob(ctx: Ctx, x: number, y: number, r: number, wobble: number, seed: number, steps = 12) {
+  const pts: Array<[number, number]> = [];
+  for (let i = 0; i < steps; i++) {
     const a = (i / steps) * TAU;
     const rr = r * (1 + Math.sin(a * 3 + seed) * wobble + Math.cos(a * 2 - seed) * wobble * 0.6);
-    const px = x + Math.cos(a) * rr;
-    const py = y + Math.sin(a) * rr * 0.86;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+    pts.push([x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.86]);
+  }
+  const n = pts.length;
+  ctx.beginPath();
+  ctx.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i];
+    const nx = pts[(i + 1) % n];
+    ctx.quadraticCurveTo(p[0], p[1], (p[0] + nx[0]) / 2, (p[1] + nx[1]) / 2);
   }
   ctx.closePath();
 }
