@@ -9,7 +9,7 @@
 import { type Ctx, TAU, clamp, ell, flame, heart, rgba, shade } from "./paint";
 
 export type Facing = "down" | "up" | "left" | "right";
-export type CatKind = "orange" | "tuxedo" | "bwtabby" | "gray" | "himalayan" | "persian";
+export type CatKind = "orange" | "tuxedo" | "brown" | "gray" | "himalayan" | "persian";
 export type CarryItem = "lasagna" | "wand" | null;
 
 type P = [number, number];
@@ -1025,6 +1025,8 @@ interface CatCoat {
   nose: string;
   inner: string;
   pattern: "tabby" | "tuxedo" | "patches" | "points" | "solid";
+  /** Denser, darker banding — the brown tiger tabby. */
+  tiger?: boolean;
   fluffy?: boolean;
   flat?: boolean;
 }
@@ -1056,18 +1058,20 @@ const CATS: Record<CatKind, CatCoat> = {
     inner: "#c98f92",
     pattern: "tuxedo",
   },
-  bwtabby: {
-    coat: "#f7f2e6",
-    coatDark: "#e2dac9",
-    coatLight: "#fffdf8",
-    point: "#2e2e36",
-    pointDeep: "#1b1b22",
-    fur: "#fffdf8",
-    eye: "#a9c96b",
-    eyeDark: "#7a9a3e",
-    nose: "#e2aaa4",
-    inner: "#e8b6b0",
-    pattern: "patches",
+  // brown tiger tabby: warm brown coat banded with black
+  brown: {
+    coat: "#9d6535",
+    coatDark: "#75492a",
+    coatLight: "#c48d53",
+    point: "#241a12",
+    pointDeep: "#120c07",
+    fur: "#f1e1c6",
+    eye: "#adc76a",
+    eyeDark: "#79963a",
+    nose: "#cf938a",
+    inner: "#d9a89d",
+    pattern: "tabby",
+    tiger: true,
   },
   gray: {
     coat: "#90979f",
@@ -1242,27 +1246,30 @@ function catEye(
 function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
   const seed = (name.length * 7) % 5;
   if (c.pattern === "tabby") {
-    ctx.strokeStyle = rgba(c.point, 0.42);
-    ctx.lineWidth = 2.5;
+    const bands = c.tiger ? 6 : 4;
+    const start = c.tiger ? -15 : -13;
+    const stepX = c.tiger ? 6 : 7.4;
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.66 : 0.42);
+    ctx.lineWidth = c.tiger ? 2.2 : 2.5;
     ctx.lineCap = "round";
-    for (let i = 0; i < 4; i++) {
-      const sx = -13 + i * 7.4 + seed * 0.5;
+    for (let i = 0; i < bands; i++) {
+      const sx = start + i * stepX + seed * 0.5;
       ctx.beginPath();
       ctx.moveTo(sx, y - 12);
       ctx.quadraticCurveTo(sx + 4.4, y, sx - 1.4, y + 11.6);
       ctx.stroke();
     }
-    ctx.strokeStyle = rgba(c.coatLight, 0.5);
-    ctx.lineWidth = 3.4;
-    for (let i = 0; i < 3; i++) {
-      const sx = -9.4 + i * 7.4;
+    ctx.strokeStyle = rgba(c.coatLight, c.tiger ? 0.42 : 0.5);
+    ctx.lineWidth = c.tiger ? 2.6 : 3.4;
+    for (let i = 0; i < bands - 1; i++) {
+      const sx = start + (i + 0.55) * stepX;
       ctx.beginPath();
       ctx.moveTo(sx, y - 11);
       ctx.quadraticCurveTo(sx + 3.8, y, sx - 1, y + 10.4);
       ctx.stroke();
     }
     // pale belly
-    ctx.fillStyle = rgba(c.fur, 0.32);
+    ctx.fillStyle = rgba(c.fur, c.tiger ? 0.2 : 0.32);
     ctx.beginPath();
     ctx.ellipse(-4, y + 8.6, 15, 4.4, 0.06, 0, TAU);
     ctx.fill();
@@ -1390,8 +1397,8 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
     paint(ctx, rgba(c.pointDeep, 0.92), null);
     ctx.restore();
   } else if (c.pattern === "tabby") {
-    ctx.strokeStyle = rgba(c.point, 0.3);
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.5 : 0.3);
+    ctx.lineWidth = c.tiger ? 1.8 : 1.6;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
       ctx.arc(20 + i * 0.4, -30 - i * 3.4 + b, 3.6, -0.4, 1.8);
@@ -1548,16 +1555,16 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
     ctx.fillStyle = glow(ctx, 6.4, -8, 10, rgba(c.pointDeep, 0.9), rgba(c.pointDeep, 0));
     ctx.fillRect(-4, -18, 18, 16);
   } else if (c.pattern === "tabby") {
-    ctx.strokeStyle = rgba(c.point, 0.5);
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.72 : 0.5);
+    ctx.lineWidth = c.tiger ? 2.2 : 2;
     ctx.lineCap = "round";
-    for (const fx of [-1.4, 2.4]) {
+    for (const fx of c.tiger ? [-4.6, -1.4, 2.4, 5.4] : [-1.4, 2.4]) {
       ctx.beginPath();
       ctx.moveTo(fx, -11.6);
       ctx.quadraticCurveTo(fx - 1.2, -7.6, fx - 0.6, -5);
       ctx.stroke();
     }
-    ctx.strokeStyle = rgba(c.point, 0.3);
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.5 : 0.3);
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(2.4, -6);

@@ -266,7 +266,7 @@ const CAT_DEFS: Array<{
   {
     key: "pree",
     name: "Pree Pree",
-    kind: "bwtabby",
+    kind: "brown",
     scale: 0.72,
     x: W.PREE_SPOT.x,
     y: W.PREE_SPOT.y,
@@ -2483,7 +2483,7 @@ export class Game {
     line("Pheoby — Himalayan. Lure her with the feather wand from the hay bale.", "#4a3020");
     line("Charles & Max — black-and-white brothers. Call when both are near.", "#4a3020");
     line("Ella — gray. Walk slowly; running scares her off.", "#4a3020");
-    line("Pree Pree — tiny black-and-white tabby. Stand still by the reeds.", "#4a3020");
+    line("Pree Pree — tiny brown tiger tabby. Stand still by the reeds.", "#4a3020");
     line("Eight hens and Rambo the rooster — herd them through the coop gate.", "#4a3020");
     ly += 4;
     line("NO FAILING — the party is at six, with or without the crew. Faster is just braver.", "#7a3f2b", 10.5, 600);
@@ -3527,7 +3527,7 @@ export class Game {
       { k: "persian", n: "Frank" },
       { k: "tuxedo", n: "Max" },
       { k: "gray", n: "Ella" },
-      { k: "bwtabby", n: "Pree Pree" },
+      { k: "brown", n: "Pree Pree" },
     ];
     cats.forEach((c, i) => {
       drawCat(ctx, {

@@ -51,8 +51,8 @@ then tap to blow out all 41 candles.
 - **Garfield** — orange tabby. Moves only for lasagna.
 - **Charles & Max** — the black-and-white brothers. Bolt if you crowd them; call
   when both are inside the ring.
-- **Pree Pree** — tiny black-and-white tabby kitten (white body, black saddle
-  and ringed tail). Hides in the pond reeds; stand still.
+- **Pree Pree** — tiny brown tiger tabby kitten (warm brown coat banded with
+  black, cream belly and ringed tail). Hides in the pond reeds; stand still.
 - **Pheoby** — seal-point Himalayan queen, ivory coat with a dark mask, ears,
   legs and tail. Needs the feather wand from the hay bale.
 - **Ella** — gray tabby and skittish. Walk, never run.

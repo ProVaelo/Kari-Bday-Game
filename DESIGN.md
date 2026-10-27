@@ -123,7 +123,7 @@ the same herding logic at a slightly larger scale.
 | Garfield | orange tabby, cream chest | big, heavy | mackerel stripes, sleeps on the sun-warm flagstone; Zzz particles |
 | Charles | black-and-white tuxedo | lean | plays tag with Max; white bib, blaze and socks |
 | Max | black-and-white tuxedo | lean | same, different rng patches |
-| Pree Pree | small black-and-white tabby | tiny (0.72×) | white body with a black saddle, stripes and ringed tail; only eyes and rustling reeds until she trusts you |
+| Pree Pree | small brown tiger tabby | tiny (0.72×) | warm brown coat with dense black banding, cream belly and chin, ringed tail; only eyes and rustling reeds until she trusts you |
 | Pheoby | seal-point Himalayan | tall, elegant | ivory body, dark seal mask, ears, legs and tail, blue eyes; sits on the garden fence, tail flick, slow blink |
 | Ella | gray tabby with white socks | slim | skittish, flees fast movement |
 | Frank | cream Persian | round, fluffy | flat face, grumpy brows, purr meter |
