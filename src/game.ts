@@ -65,6 +65,15 @@ import {
   type NoteKind,
   type Rect as HudRect,
 } from "./hud";
+import {
+  birdCard,
+  catCard,
+  drawAlbum,
+  drawFlip,
+  drawSpread,
+  type AlbumLayout,
+  type CardSpec,
+} from "./album";
 import * as W from "./world";
 
 type Mode = "title" | "play" | "finale" | "end";
@@ -99,6 +108,8 @@ interface CatEnt {
   stuck: number;
   spot: string;
   quirk: string;
+  /** Met out in the world (a hint fired), whether or not they are yours yet. */
+  met: boolean;
 }
 
 interface HenEnt {
@@ -120,6 +131,8 @@ interface HenEnt {
   wx: number;
   wy: number;
   settleT: number;
+  /** Been close enough to notice, which is what a bird card needs to name her. */
+  seen: boolean;
 }
 
 interface KariState {
@@ -312,6 +325,67 @@ const HEN_SPOTS: Vec[] = [
   { x: 1162, y: 1238 },
 ];
 
+/** What the album prints under each name. */
+const CAT_BREED: Record<string, string> = {
+  garfield: "orange tabby",
+  frank: "persian",
+  pheoby: "seal-point",
+  charles: "tuxedo",
+  max: "tuxedo",
+  ella: "gray tabby",
+  pree: "brown tabby",
+};
+
+const HEN_COAT: Record<string, string> = {
+  henrietta: "black & white",
+  nugget: "golden",
+  biscuit: "black",
+  pip: "black",
+  dumpling: "black",
+  maple: "golden",
+  cheddar: "lavender brown",
+  waffles: "lavender brown",
+  rambo: "rooster",
+};
+
+/** Each bird's card line: a memory, not an instruction. */
+const HEN_LINE: Record<string, string> = {
+  henrietta: "First to the feeder, every single morning.",
+  nugget: "Will follow a dropped crumb anywhere in the world.",
+  biscuit: "Naps in the nest box nobody else wanted.",
+  pip: "Starts the others clucking, then looks innocent.",
+  dumpling: "Round, black, and completely unbothered.",
+  maple: "Prefers the sunny corner of the yard, always.",
+  cheddar: "Lavender-brown, and quietly sure of it.",
+  waffles: "Never works more than a wing's length from Cheddar.",
+  rambo: "Rambo opened no gates and regrets nothing. Clucks Carlton is his.",
+};
+
+/** Semitone offset per character, so no two motifs are the same phrase. */
+const MOTIF: Record<string, number> = {
+  garfield: 0,
+  frank: 2,
+  pheoby: 4,
+  charles: 7,
+  max: 9,
+  ella: 5,
+  pree: 11,
+  henrietta: 0,
+  nugget: 2,
+  biscuit: 3,
+  pip: 5,
+  dumpling: 7,
+  maple: 4,
+  cheddar: 8,
+  waffles: 9,
+  rambo: 10,
+};
+
+const motifStep = (key: string) => MOTIF[key] ?? 0;
+
+/** How long a discovery card stays on screen. */
+const FLIP_LIFE = 1.35;
+
 export class Game {
   private ctx: CanvasRenderingContext2D;
   private audio: AudioKit;
@@ -336,10 +410,18 @@ export class Game {
   /** The single notification line, plus the two that may be waiting behind it. */
   private notes = new Notifications();
   private ribbonBox: HudRect | null = null;
-  private ribbonCard: HudRect | null = null;
-  private ribbonChips: Array<HudRect & { kind: "help" | "sound" }> = [];
-  private ribbonOpen = false;
   private ribbonPulse = 0;
+  /** The album, and the card a fresh find flips in. */
+  private albumOpen = false;
+  private albumTab: 0 | 1 = 0;
+  private albumLayout: AlbumLayout | null = null;
+  private albumScroll = 0;
+  private albumVel = 0;
+  private albumDrag: { y0: number; lastY: number; start: number; max: number } | null = null;
+  private flip: { spec: CardSpec; t: number } | null = null;
+  /** A few frozen frames on a find, and the zoom punch that goes with it. */
+  private hitstop = 0;
+  private punch = 0;
   private pips = -1;
   private verbAppear = 0;
   private callAppear = 0;
@@ -513,6 +595,7 @@ export class Game {
       stuck: 0,
       spot: d.spot,
       quirk: d.quirk,
+      met: false,
     }));
     this.hens = HEN_NAMES.map((name, i) => ({
       key: name.toLowerCase(),
@@ -533,6 +616,7 @@ export class Game {
       wx: HEN_SPOTS[i].x,
       wy: HEN_SPOTS[i].y,
       settleT: 0,
+      seen: false,
     }));
 
     this.kari = {
@@ -577,7 +661,15 @@ export class Game {
     this.notes.clear();
     this.notes.instant = this.reduceMotion;
     this.pips = -1;
-    this.ribbonOpen = false;
+    this.albumOpen = false;
+    this.albumTab = 0;
+    this.albumLayout = null;
+    this.albumScroll = 0;
+    this.albumVel = 0;
+    this.albumDrag = null;
+    this.flip = null;
+    this.hitstop = 0;
+    this.punch = 0;
     this.ribbonPulse = 0;
     this.verbAppear = 0;
     this.callAppear = 0;
@@ -625,6 +717,16 @@ export class Game {
     this.btnFlash.action = Math.max(0, this.btnFlash.action - dt);
     this.btnFlash.call = Math.max(0, this.btnFlash.call - dt);
     this.shake = Math.max(0, this.shake - dt * 3);
+    this.punch = Math.max(0, this.punch - dt / 0.18);
+    if (this.flip) {
+      this.flip.t += dt;
+      if (this.flip.t >= FLIP_LIFE) this.flip = null;
+    }
+    // a find freezes the world for a few frames: that is the moment
+    if (this.hitstop > 0) {
+      this.hitstop = Math.max(0, this.hitstop - dt);
+      return;
+    }
     this.updateParticles(dt);
     this.updateAmbient(dt);
     this.updateWind(dt);
@@ -632,6 +734,16 @@ export class Game {
 
     if (this.dialog) {
       this.dialog.shown = Math.min(this.dialog.lines[this.dialog.i].text.length, this.dialog.shown + dt * 46);
+      return;
+    }
+    if (this.albumOpen) {
+      // a flick coasts to a stop, and stops dead at either end of the page
+      if (!this.albumDrag && Math.abs(this.albumVel) > 1) {
+        const max = this.albumLayout ? this.albumLayout.maxScroll : 0;
+        this.albumScroll = clamp(this.albumScroll + this.albumVel * dt, 0, max);
+        this.albumVel *= Math.pow(0.02, dt);
+        if (this.albumScroll <= 0 || this.albumScroll >= max) this.albumVel = 0;
+      }
       return;
     }
     if (this.helpOpen) return;
@@ -675,6 +787,7 @@ export class Game {
     else if (this.mode === "finale") this.drawFinaleScene();
     else this.drawEndScreen();
 
+    if (this.albumOpen) this.drawAlbumUI();
     if (this.dialog) this.drawDialogueUI();
     if (this.helpOpen) this.drawHelpOverlay();
     this.drawGrainOverlay();
@@ -812,29 +925,45 @@ export class Game {
       return;
     }
 
-    // play mode chrome: the ribbon first, then the two contextual buttons
+    // play mode chrome: the ribbon is the album's cover, then the buttons
     if (this.hitRect(x, y, this.ribbonBox, 6 * this.hud)) {
-      this.ribbonOpen = !this.ribbonOpen;
       this.audio.click();
+      this.openAlbum();
       return;
     }
-    if (this.ribbonOpen) {
-      if (this.hitRect(x, y, this.ribbonCard)) {
-        for (const chip of this.ribbonChips) {
-          if (!this.hitRect(x, y, chip)) continue;
-          if (chip.kind === "help") {
-            this.helpOpen = true;
-            this.ribbonOpen = false;
-          } else {
-            this.audio.toggleMute();
-          }
+    if (this.albumOpen) {
+      // the album swallows its own taps: tabs, chips, and the way out
+      const L = this.albumLayout;
+      if (L) {
+        if (this.hitRect(x, y, L.close, 8 * this.hud)) {
+          this.albumOpen = false;
           this.audio.click();
           return;
         }
-        return; // a tap inside the card never reaches the homestead
+        for (let i = 0; i < L.tabs.length; i++) {
+          if (!this.hitRect(x, y, L.tabs[i], 6 * this.hud)) continue;
+          this.albumTab = i === 0 ? 0 : 1;
+          this.audio.click();
+          return;
+        }
+        for (const chip of L.chips) {
+          if (!this.hitRect(x, y, chip)) continue;
+          if (chip.kind === "help") this.helpOpen = true;
+          else this.audio.toggleMute();
+          this.audio.click();
+          return;
+        }
+        if (this.hitRect(x, y, L.view)) {
+          // the page itself is draggable; a tap that does not move scrolls nothing
+          this.albumDrag = { y0: y, lastY: y, start: this.albumScroll, max: L.maxScroll };
+          this.albumVel = 0;
+          return;
+        }
+        if (!this.hitRect(x, y, L.box, 12 * this.hud)) {
+          this.albumOpen = false;
+          this.audio.click();
+        }
       }
-      this.ribbonOpen = false;
-      this.audio.click();
       return;
     }
     if (this.verbAppear > 0.5 && this.hitRect(x, y, this.verbBox(), 12 * this.hud)) {
@@ -856,6 +985,13 @@ export class Game {
   }
 
   pointerMove(x: number, y: number, id = 1) {
+    const drag = this.albumDrag;
+    if (this.albumOpen && drag) {
+      this.albumScroll = clamp(drag.start - (y - drag.y0), 0, drag.max);
+      this.albumVel = this.reduceMotion ? 0 : clamp(-(y - drag.lastY) * 14, -900, 900);
+      drag.lastY = y;
+      return;
+    }
     if (!this.joy.active || this.joy.id !== id) return;
     let dx = (x - this.joy.ox) / 54;
     let dy = (y - this.joy.oy) / 54;
@@ -879,6 +1015,8 @@ export class Game {
   }
 
   pointerUp(_x: number, _y: number, id = 1) {
+    // the page keeps whatever the flick gave it; `update` coasts it to a stop
+    if (this.albumDrag) this.albumDrag = null;
     if (this.joy.active && this.joy.id === id) {
       this.joy.active = false;
       this.joy.id = -1;
@@ -905,6 +1043,10 @@ export class Game {
     }
     if (this.helpOpen) {
       if (code === "Escape" || code === "Space") this.helpOpen = false;
+      return;
+    }
+    if (this.albumOpen) {
+      if (code === "Escape") this.albumOpen = false;
       return;
     }
     if (code === "Escape") {
@@ -972,12 +1114,90 @@ export class Game {
 
   private say(lines: Line[], onDone?: () => void) {
     this.dialog = { lines, i: 0, shown: 0, onDone };
-    this.ribbonOpen = false;
+    this.albumOpen = false;
   }
 
   /** One line of news: queued, so nothing important is ever talked over. */
   private notify(text: string, kind: NoteKind = "info") {
     this.notes.push(text, kind);
+  }
+
+  /**
+   * The discovery card: it flips in, plays that character's own five notes and
+   * freezes the world for a few frames. One at a time, so nine hens going home
+   * in a row do not queue up a slideshow — the album keeps the record instead.
+   */
+  private popCard(key: string, loud = false) {
+    this.audio.motif(motifStep(key), loud);
+    if (this.flip) return;
+    const spec = [...this.crewCards(), ...this.flockCards()].find((c) => c.key === key);
+    if (spec) this.flip = { spec: { ...spec, state: "found" }, t: 0 };
+  }
+
+  /** The album's pages, built from the crew and the flock as they stand now. */
+  private crewCards(): CardSpec[] {
+    return this.cats.map((c) =>
+      catCard({
+        key: c.key,
+        name: c.name,
+        kind: c.kind,
+        subtitle: CAT_BREED[c.key] ?? "cat",
+        line: c.quirk,
+        state: c.state === "following" ? "found" : c.met ? "met" : "unknown",
+        loud: c.key === "pree",
+      }),
+    );
+  }
+
+  private flockCards(): CardSpec[] {
+    return this.hens.map((h) =>
+      birdCard({
+        key: h.key,
+        name: h.name,
+        color: h.color,
+        subtitle: HEN_COAT[h.key] ?? "hen",
+        line: HEN_LINE[h.key] ?? "",
+        state: h.state === "cooped" ? "found" : h.seen ? "met" : "unknown",
+        loud: h.key === "rambo",
+      }),
+    );
+  }
+
+  private openAlbum() {
+    this.albumOpen = true;
+    this.albumTab = 0;
+    this.albumScroll = 0;
+    this.albumVel = 0;
+    this.albumDrag = null;
+    this.keys.clear();
+    this.moveX = 0;
+    this.moveY = 0;
+    this.audio.click();
+  }
+
+  private drawAlbumUI() {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.fillStyle = "rgba(20,13,9,0.84)";
+    ctx.fillRect(0, 0, this.w, this.h);
+    ctx.restore();
+    this.albumLayout = drawAlbum(ctx, {
+      w: this.w,
+      h: this.h,
+      scale: this.hud,
+      pad: this.inset,
+      t: this.time,
+      scroll: this.albumScroll,
+      view: {
+        crew: this.crewCards(),
+        flock: this.flockCards(),
+        tab: this.albumTab,
+        inHand: [this.hasLasagna ? "lasagna" : "", this.hasWand ? "feather wand" : ""].filter(
+          (x) => x.length > 0,
+        ),
+        sound: !this.audio.muted,
+      },
+    });
   }
 
   private begin() {
@@ -1441,6 +1661,7 @@ export class Game {
       hen.x += hen.vx * dt;
       hen.y += hen.vy * dt;
       this.resolve(hen, 8);
+      if (!hen.seen && Math.hypot(hen.x - this.kari.x, hen.y - this.kari.y) < 220) hen.seen = true;
       const sp = Math.hypot(hen.vx, hen.vy);
       hen.moving = sp > 6;
       if (Math.abs(hen.vx) > 4) hen.facing = hen.vx > 0 ? "right" : "left";
@@ -1460,6 +1681,7 @@ export class Game {
         hen.wanderT = 0.4;
         this.audio.cooped();
         this.addFeathers(hen.x, hen.y, 8);
+        this.popCard(hen.key, hen.key === "rambo");
         const count = this.hens.filter((h) => h.state === "cooped").length;
         if (count === 3) this.notify("Three birds home. Six to go.", "milestone");
         else if (count === 6) this.notify("Six in the coop! Belma is very proud.", "milestone");
@@ -1527,6 +1749,7 @@ export class Game {
       const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
       if (d < 240 && !this.hintShown.has(cat.key)) {
         this.hintShown.add(cat.key);
+        cat.met = true;
         this.notify(cat.quirk, "hint");
       }
     }
@@ -1992,7 +2215,9 @@ export class Game {
     cat.slot = this.catSlots++;
     this.addHearts(cat.x, cat.y - 30, 10);
     this.addFloater(cat.x, cat.y - 48, `${cat.name} joins the parade!`, "#ffe7b8", 16);
-    this.audio.join();
+    this.popCard(cat.key, cat.key === "pree");
+    this.hitstop = this.reduceMotion ? 0 : 0.06;
+    this.punch = this.reduceMotion ? 0 : 1;
     this.audio.meow(cat.key === "pree" ? 1.6 : 1.05, cat.key === "pree");
     this.buzz(14);
     const all = this.cats.every((c) => c.state === "following");
@@ -2215,9 +2440,28 @@ export class Game {
 
   private drawPlayScene() {
     const ctx = this.ctx;
+    const p = this.punch * this.punch * (3 - 2 * this.punch);
+    if (p > 0.002) {
+      const k = 1 + p * 0.016;
+      ctx.save();
+      ctx.translate(this.w / 2, this.h * 0.56);
+      ctx.scale(k, k);
+      ctx.translate(-this.w / 2, -this.h * 0.56);
+    }
     this.drawWorldLayer(ctx);
     this.drawLighting(ctx);
     this.drawHudLayer(ctx);
+    if (p > 0.002) ctx.restore();
+    if (this.flip) {
+      drawFlip(ctx, {
+        w: this.w,
+        h: this.h,
+        scale: this.hud,
+        spec: this.flip.spec,
+        progress: this.flip.t / FLIP_LIFE,
+        reduceMotion: this.reduceMotion,
+      });
+    }
     if (!this.dialog) this.drawControls(ctx);
   }
 
@@ -2456,15 +2700,10 @@ export class Game {
       objective: this.objectiveText(),
       clock: this.clockLabel(),
       note: n ? { text: n.text, kind: n.kind, alpha: this.notes.alpha } : null,
-      open: this.ribbonOpen,
       pulse: this.reduceMotion ? 0 : this.ribbonPulse,
       t: this.time,
-      inHand: [this.hasLasagna ? "lasagna" : "", this.hasWand ? "feather wand" : ""].filter((x) => x.length > 0),
-      sound: !this.audio.muted,
     });
     this.ribbonBox = res.box;
-    this.ribbonCard = res.card;
-    this.ribbonChips = res.chips;
 
     if (this.edgeAlpha > 0.01 && this.compass.label) {
       drawEdgeMarker(ctx, {
@@ -2889,6 +3128,17 @@ export class Game {
       weight: 600,
     });
     ctx.restore();
+
+    // the whole crew, each one named, across the sky under the card
+    drawSpread(ctx, {
+      x: cx,
+      y: 206 + iy,
+      w: Math.min(w - 24, 430),
+      scale: s,
+      crew: this.crewCards(),
+      flock: this.flockCards(),
+      alpha: clamp((t - 0.5) / 0.7, 0, 1),
+    });
 
     // replay button (bottom-right pill)
     const rb = this.replayBtn();

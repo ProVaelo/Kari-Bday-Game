@@ -13,6 +13,7 @@ synthesised at runtime. There are no image or audio files.
 | | |
 |---|---|
 | ![porch](artifacts/gameplay.png) | ![herding](artifacts/herding.png) |
+| ![the album](artifacts/album.png) | ![the flock page](artifacts/album-flock.png) |
 | ![Belma](artifacts/belma.png) | ![finale](artifacts/finale.png) |
 
 ![end screen](artifacts/portrait.png)
@@ -34,8 +35,8 @@ are included, so the installed app works with no network.
 | Move | drag anywhere on the lower-left of the screen | WASD / arrow keys |
 | DO (take, pet, feed, talk, shoo) | big rust button, bottom right | Space / E / Enter |
 | CALL (pspsps — or send Belma) | round cream button | C / Q |
-| Pause / help | **?** top right | Esc |
-| Mute | speaker icon | M |
+| The album (both pages, help, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
+| Mute | **Sound** in the album | M |
 
 Tap dialogue boxes to advance. In the finale, hold the button to make a wish,
 then tap to blow out all 41 candles.
@@ -61,6 +62,15 @@ then tap to blow out all 41 candles.
   the golden, Biscuit, Pip and Dumpling the black, Cheddar and Waffles the
   lavender brown) plus **Rambo**, the red-and-black rooster. Herd them all
   through the coop gate.
+
+### The album
+
+Tap the ribbon and the roundup opens as a book: one page for the seven cats,
+one for the nine birds, each with a drawn portrait, a name and a breed. Being
+close to a wild cat — or to a loose hen — files them in as *met*; gathering
+them turns the card *found* and unlocks the line of writing underneath. A find
+also flips a card in mid-round, prints in the ribbon, and plays that
+character's own five notes: all sixteen are different.
 
 Full story, rules, level design and animation notes: [DESIGN.md](DESIGN.md).
 

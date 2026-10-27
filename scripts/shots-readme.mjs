@@ -4,9 +4,9 @@
  *   npm run dev        # in one shell (http://localhost:3000)
  *   npm run shots      # in another
  *
- * Writes straight into artifacts/: title, gameplay, herding, belma, finale
- * and portrait. The in-game shots use a 412x839 CSS viewport at 2x, which is
- * what the existing 824x1678 images were captured at.
+ * Writes straight into artifacts/: title, gameplay, herding, album,
+ * album-flock, belma, finale and portrait. The in-game shots use a 412x839 CSS
+ * viewport at 2x, which is what the existing 824x1678 images were captured at.
  *
  * The game paints everything at runtime, so the captures are deterministic
  * apart from animation phase: each shot waits a fixed time and the porch shot
@@ -102,6 +102,34 @@ await hold("ArrowDown", 2400);
 await hold("ArrowRight", 4000);
 await page.waitForTimeout(3000);
 await shot("herding");
+
+// ---- the album, opened from the ribbon --------------------------------
+// The cats scene starts with the whole crew gathered, so this is the crew
+// page at its most complete, stamp and all. The tap is asserted rather than
+// assumed: a silent miss would quietly ship a screenshot of the homestead.
+await page.mouse.click(120, 40);
+await page.waitForTimeout(600);
+if (!(await page.evaluate(() => Boolean(window.__game && window.__game.albumOpen)))) {
+  console.error("the album did not open from a ribbon tap");
+  process.exit(1);
+}
+await shot("album");
+await page.keyboard.press("Escape");
+await page.waitForTimeout(300);
+
+// ---- the flock page, mid-round, half the birds still unknown ----------
+await page.goto(`${base}/?scene=hens`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1600);
+await page.mouse.click(120, 40);
+await page.waitForTimeout(600);
+const tabs = await page.evaluate(() =>
+  window.__game.albumLayout ? window.__game.albumLayout.tabs.map((t) => [t.x + t.w / 2, t.y + t.h / 2]) : [],
+);
+if (tabs.length === 2) {
+  await page.mouse.click(tabs[1][0], tabs[1][1]);
+  await page.waitForTimeout(500);
+}
+await shot("album-flock");
 
 // ---- finale (blow out the candles) -------------------------------------
 await page.goto(`${base}/?scene=finale`, { waitUntil: "networkidle" });
