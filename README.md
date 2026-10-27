@@ -108,5 +108,9 @@ system libraries Playwright expects).
   drawn as animated vector shapes every frame — smooth bezier silhouettes,
   tapered tubes for limbs and tails, layered gradients for volume, and coat,
   fur and feather detail clipped to each body. No rectangles, no stick limbs.
-- Music and SFX come from a small WebAudio synthesiser (waltz loop + 20 sounds).
+- Music and SFX come from a small WebAudio synthesiser: a five-stem waltz that
+  fills in as the round does (pad and shaker, melody at the first find, a
+  counter-melody past half, a drone under the finale), an ambience bed (wind,
+  birdsong, frogs at dusk, the coop muttering), 6 dB of ducking under dialogue
+  and fanfares, and a music-box reprise on the end card — plus 20 sounds.
 - No runtime dependencies beyond the build tooling.

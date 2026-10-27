@@ -137,6 +137,7 @@ async function boot() {
 
   if (import.meta.env.DEV) {
     (window as unknown as { __game: Game }).__game = game;
+    (window as unknown as { __audio: AudioKit }).__audio = audio;
     const scene = new URLSearchParams(location.search).get("scene");
     if (scene) window.setTimeout(() => game.debugScene(scene), 80);
   }

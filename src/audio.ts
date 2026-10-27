@@ -17,7 +17,18 @@ type ToneOpts = {
   pan?: number;
   vibrato?: number;
   vibratoRate?: number;
+  /** Which fader of the score this note belongs to. */
+  stem?: StemName;
 };
+
+const STEMS = ["pad", "melody", "counter", "perc", "drone"] as const;
+export type StemName = (typeof STEMS)[number];
+type Song = "off" | "waltz" | "reprise";
+type StemOn = { melody: boolean; counter: boolean; drone: boolean };
+/** −6 dB: how far the score steps back under a line or a fanfare. */
+const DUCK = 0.5;
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export class AudioKit {
   private ctx: AudioContext | null = null;
@@ -29,6 +40,36 @@ export class AudioKit {
   private nextBeat = 0;
   private beat = 0;
   private tempo = 0.72; // seconds per beat
+
+  /** One gain per part of the score, so progress can bring them in. */
+  private stems: Partial<Record<StemName, GainNode>> = {};
+  private stemOverride: Partial<Record<StemName, number>> = {};
+  private stemsOn: StemOn = { melody: false, counter: false, drone: false };
+  /** The ducking stage between the score and the master bus. */
+  private duckBus: GainNode | null = null;
+  private duckUntil = 0;
+  private song: Song = "off";
+  private pending: { song: Song; at: number } | null = null;
+  /** A song asked for before there was a context to play it in. */
+  private wantSong: Song | null = null;
+
+  /** The world bed: wind, birdsong, frogs, the coop muttering. */
+  private ambBus: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private amb = {
+    wind: 0,
+    dusk: 0,
+    pond: 0,
+    coop: 0,
+    coopPan: 0,
+    birdIn: 6,
+    frogIn: 2.5,
+    cluckIn: 4,
+    birds: 0,
+    frogs: 0,
+    clucks: 0,
+  };
+
   muted = false;
   ready = false;
 
@@ -56,10 +97,24 @@ export class AudioKit {
     master.connect(ctx.destination);
     this.master = master;
 
+    // The ducking stage: the score passes through it, ambience does not.
+    const duckBus = ctx.createGain();
+    duckBus.gain.value = 1;
+    duckBus.connect(master);
+    this.duckBus = duckBus;
+
     const musicBus = ctx.createGain();
     musicBus.gain.value = 0.3;
-    musicBus.connect(master);
+    musicBus.connect(duckBus);
     this.musicBus = musicBus;
+
+    // pad and shaker from the first tap; the rest fade in with progress
+    for (const name of STEMS) {
+      const g = ctx.createGain();
+      g.gain.value = name === "pad" || name === "perc" ? 1 : 0;
+      g.connect(musicBus);
+      this.stems[name] = g;
+    }
 
     const sfxBus = ctx.createGain();
     sfxBus.gain.value = 0.85;
@@ -81,7 +136,7 @@ export class AudioKit {
     tone.connect(fb);
     fb.connect(delay);
     tone.connect(wet);
-    wet.connect(master);
+    wet.connect(duckBus);
 
     // white noise buffer for wind, feathers and fireworks
     const len = Math.floor(ctx.sampleRate * 1.2);
@@ -90,9 +145,39 @@ export class AudioKit {
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     this.noise = buf;
 
+    const ambBus = ctx.createGain();
+    ambBus.gain.value = 0.6;
+    ambBus.connect(master);
+    this.ambBus = ambBus;
+
+    // The wind is that same noise, looped and low-passed, breathing under the
+    // whole world; `updateAmbience` moves its gain with the gusts.
+    const wind = ctx.createBufferSource();
+    wind.buffer = buf;
+    wind.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 380;
+    const wg = ctx.createGain();
+    wg.gain.value = 0;
+    wind.connect(lp);
+    lp.connect(wg);
+    wg.connect(ambBus);
+    wind.start();
+    this.windGain = wg;
+
     this.ready = true;
     await ctx.resume();
     this.startMusic();
+    // Progress may have been tracked before the first gesture: the faders
+    // have only just been created, so they have to be told where they are.
+    this.applyStems();
+    if (this.wantSong) {
+      const wanted = this.wantSong;
+      this.wantSong = null;
+      if (wanted === "reprise") this.reprise(0.8);
+      else if (wanted === "waltz") this.waltz(0.2);
+    }
   }
 
   setMuted(m: boolean) {
@@ -113,10 +198,281 @@ export class AudioKit {
     return this.muted;
   }
 
+  /* ------------------------------------------------------------------ */
+  /* The score: stems, ducking, the reprise                              */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Progress decides who plays: pad and shaker from the first tap, the
+   * music-box melody with the first find, the counter-melody past half, and a
+   * drone under the finale. Ramps rather than switches, so nothing clicks.
+   */
+  setStems(s: Partial<StemOn>) {
+    const next = { ...this.stemsOn, ...s };
+    if (
+      next.melody === this.stemsOn.melody &&
+      next.counter === this.stemsOn.counter &&
+      next.drone === this.stemsOn.drone
+    ) {
+      return;
+    }
+    this.stemsOn = next;
+    this.applyStems();
+  }
+
+  /** Push every fader to where it belongs, easing over a second and a bit. */
+  private applyStems(at?: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const t = at ?? ctx.currentTime;
+    const reprise = (this.pending ? this.pending.song : this.song) === "reprise";
+    const target: Record<StemName, number> = reprise
+      ? { pad: 0, melody: 1, counter: 0, perc: 0, drone: 0 }
+      : {
+          pad: 1,
+          melody: this.stemsOn.melody ? 0.95 : 0,
+          counter: this.stemsOn.counter ? 0.85 : 0,
+          perc: 1,
+          drone: this.stemsOn.drone ? 0.9 : 0,
+        };
+    const ramp = reprise ? 1.4 : 1.2;
+    for (const name of STEMS) {
+      const g = this.stems[name];
+      if (!g) continue;
+      const v = this.stemOverride[name] ?? target[name];
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(v, t + ramp);
+    }
+  }
+
+  /**
+   * −6 dB on the score while a line, a motif or a fanfare plays, and a 250ms
+   * release after it. Repeat calls extend the hold instead of stacking on it.
+   */
+  duck(hold = 900) {
+    const ctx = this.ctx;
+    if (!ctx || !this.duckBus) return;
+    const t = ctx.currentTime;
+    const until = t + Math.max(200, hold) / 1000;
+    if (until <= this.duckUntil) return;
+    this.duckUntil = until;
+    const g = this.duckBus.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(DUCK, t + 0.09);
+    g.setValueAtTime(DUCK, until);
+    g.linearRampToValueAtTime(1, until + 0.25);
+  }
+
+  /** The waltz told the story; the end card gets the tune alone, slower. */
+  reprise(delay = 1.7) {
+    const ctx = this.ctx;
+    if (!ctx) {
+      this.wantSong = "reprise";
+      return;
+    }
+    this.pending = { song: "reprise", at: ctx.currentTime + delay };
+    this.applyStems();
+  }
+
+  /** Back to the round: the waltz picks up at the top of its phrase. */
+  waltz(delay = 0.4) {
+    const ctx = this.ctx;
+    if (!ctx) {
+      this.wantSong = "waltz";
+      return;
+    }
+    this.pending = { song: "waltz", at: ctx.currentTime + delay };
+    this.applyStems();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* The world bed                                                       */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * Called a few times a second while the homestead is on screen. The bed
+   * never stops: the wind follows the same gusts the signs do, birds answer
+   * from off screen, frogs come out at dusk, and the coop mutters when Kari
+   * walks past the gate.
+   */
+  updateAmbience(
+    dt: number,
+    s: { wind?: number; dusk?: number; pond?: number; coop?: number; coopPan?: number },
+  ) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const a = this.amb;
+    if (s.wind !== undefined) a.wind = s.wind;
+    if (s.dusk !== undefined) a.dusk = s.dusk;
+    if (s.pond !== undefined) a.pond = s.pond;
+    if (s.coop !== undefined) a.coop = s.coop;
+    if (s.coopPan !== undefined) a.coopPan = s.coopPan;
+    if (this.windGain) this.windGain.gain.setTargetAtTime(0.018 + a.wind * 0.03, ctx.currentTime, 0.5);
+
+    a.birdIn -= dt;
+    if (a.birdIn <= 0) {
+      if (Math.random() > a.dusk * 0.8) {
+        a.birdIn = 6 + Math.random() * 8;
+        a.birds++;
+        this.birdsong();
+      } else {
+        a.birdIn = 3;
+      }
+    }
+
+    a.frogIn -= dt;
+    if (a.frogIn <= 0) {
+      a.frogIn = 1.8 + Math.random() * 3;
+      if (a.dusk > 0.3 && a.pond > 0.05) {
+        a.frogs++;
+        this.frogs(a.pond * clamp01(a.dusk * 1.2));
+      }
+    }
+
+    a.cluckIn -= dt;
+    if (a.cluckIn <= 0) {
+      a.cluckIn = 2.6 + Math.random() * 3.6;
+      if (a.coop > 0.12) {
+        a.clucks++;
+        this.henAmbience(a.coop);
+      }
+    }
+  }
+
+  /** Two or three notes from somewhere off screen. */
+  private birdsong() {
+    const ctx = this.ctx;
+    const bus = this.ambBus;
+    if (!ctx || !bus) return;
+    const pan = (Math.random() - 0.5) * 1.3;
+    const n = 2 + Math.floor(Math.random() * 3);
+    const base = 2100 + Math.random() * 900;
+    const t0 = ctx.currentTime + 0.02;
+    for (let i = 0; i < n; i++) {
+      const when = t0 + i * (0.07 + Math.random() * 0.06);
+      const f = base * (0.82 + Math.random() * 0.4);
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f, when);
+      osc.frequency.exponentialRampToValueAtTime(f * (1.18 + Math.random() * 0.2), when + 0.06);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.011, when + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.09);
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      osc.connect(g);
+      g.connect(p);
+      p.connect(bus);
+      osc.start(when);
+      osc.stop(when + 0.12);
+    }
+  }
+
+  /** Two notes of pond, low and close to the water. */
+  private frogs(level: number) {
+    const ctx = this.ctx;
+    const bus = this.ambBus;
+    if (!ctx || !bus) return;
+    const pan = -0.35 + Math.random() * 0.7;
+    const t0 = ctx.currentTime + 0.02;
+    const n = 2 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const when = t0 + i * (0.16 + Math.random() * 0.1);
+      const f = 150 + Math.random() * 60;
+      const osc = ctx.createOscillator();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(f, when);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 620;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.02 * level, when + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.11);
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(p);
+      p.connect(bus);
+      osc.start(when);
+      osc.stop(when + 0.14);
+    }
+  }
+
+  /** The flock muttering behind the gate, quieter the further away. */
+  private henAmbience(level: number) {
+    const ctx = this.ctx;
+    const bus = this.ambBus;
+    if (!ctx || !bus) return;
+    const t0 = ctx.currentTime + 0.02;
+    const n = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const when = t0 + i * (0.09 + Math.random() * 0.12);
+      const f = (460 + Math.random() * 220) * (1 + (Math.random() - 0.5) * 0.06);
+      const osc = ctx.createOscillator();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(f, when);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.72, when + 0.06);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 1500;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, when);
+      g.gain.linearRampToValueAtTime(0.016 * level, when + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, when + 0.055);
+      const p = ctx.createStereoPanner();
+      p.pan.value = this.amb.coopPan * 0.9;
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(p);
+      p.connect(bus);
+      osc.start(when);
+      osc.stop(when + 0.09);
+    }
+  }
+
+  /** Everything a harness needs to prove the mix without listening to it. */
+  debug() {
+    const stems: Record<string, number> = {};
+    for (const name of STEMS) {
+      const g = this.stems[name];
+      stems[name] = g ? Number(g.gain.value.toFixed(3)) : 0;
+    }
+    return {
+      ready: this.ready,
+      song: this.song,
+      pending: this.pending ? this.pending.song : null,
+      tempo: Number(this.tempo.toFixed(2)),
+      duck: this.duckBus ? Number(this.duckBus.gain.value.toFixed(3)) : 1,
+      stems,
+      ambience: {
+        wind: this.windGain ? Number(this.windGain.gain.value.toFixed(3)) : 0,
+        birds: this.amb.birds,
+        frogs: this.amb.frogs,
+        clucks: this.amb.clucks,
+        dusk: Number(this.amb.dusk.toFixed(2)),
+        pond: Number(this.amb.pond.toFixed(2)),
+        coop: Number(this.amb.coop.toFixed(2)),
+      },
+    };
+  }
+
+  /** Harness hook: hold one stem at `level`, or `null` to give it back. */
+  setStem(name: StemName, level: number | null) {
+    if (level === null) delete this.stemOverride[name];
+    else this.stemOverride[name] = level;
+    this.applyStems();
+  }
+
   startMusic() {
     if (!this.ctx || this.timer !== null) return;
     this.nextBeat = this.ctx.currentTime + 0.25;
     this.beat = 0;
+    this.song = "waltz";
     this.timer = window.setInterval(() => this.schedule(), 70);
   }
 
@@ -124,6 +480,17 @@ export class AudioKit {
     const ctx = this.ctx;
     if (!ctx) return;
     while (this.nextBeat < ctx.currentTime + 0.35) {
+      // A change of song lands on a beat, never in the middle of one, so the
+      // waltz can ring out and the reprise can take over in time.
+      if (this.pending && this.nextBeat >= this.pending.at - 0.001) {
+        this.song = this.pending.song;
+        this.tempo = this.song === "reprise" ? 0.92 : 0.72;
+        this.beat = 0;
+        const at = this.pending.at;
+        this.pending = null;
+        this.nextBeat = Math.max(this.nextBeat, at);
+        this.applyStems(at);
+      }
       this.playBeat(this.beat, this.nextBeat);
       this.beat++;
       this.nextBeat += this.tempo;
@@ -131,6 +498,7 @@ export class AudioKit {
   }
 
   private playBeat(beat: number, when: number) {
+    const reprise = this.song === "reprise";
     // 24-beat phrase (8 bars of 3/4). Root movement: C Am F G | C Am F G
     const bar = Math.floor(beat / 3) % 8;
     const inBar = beat % 3;
@@ -142,38 +510,93 @@ export class AudioKit {
     ];
     const chord = chords[bar % 4];
 
-    if (inBar === 0) {
-      // soft pad
-      chord.forEach((f, i) => {
-        this.tone({
-          freq: f * (i === 0 ? 1 : 2),
-          dur: this.tempo * 2.6,
-          type: "triangle",
-          gain: 0.035,
-          attack: 0.5,
-          release: 1.6,
-          when,
-          filter: 1500,
+    if (!reprise) {
+      if (inBar === 0) {
+        // soft pad
+        chord.forEach((f, i) => {
+          this.tone({
+            freq: f * (i === 0 ? 1 : 2),
+            dur: this.tempo * 2.6,
+            type: "triangle",
+            gain: 0.035,
+            attack: 0.5,
+            release: 1.6,
+            when,
+            filter: 1500,
+            stem: "pad",
+          });
         });
-      });
-      this.tone({ freq: chord[0] / 2, dur: this.tempo * 2.2, type: "sine", gain: 0.11, attack: 0.06, release: 1.2, when });
+        this.tone({
+          freq: chord[0] / 2,
+          dur: this.tempo * 2.2,
+          type: "sine",
+          gain: 0.11,
+          attack: 0.06,
+          release: 1.2,
+          when,
+          stem: "pad",
+        });
+        // the drone only breathes when the finale is close
+        this.tone({
+          freq: chord[0] / 4,
+          dur: this.tempo * 2.9,
+          type: "sine",
+          gain: 0.09,
+          attack: 1.1,
+          release: 1.8,
+          when,
+          stem: "drone",
+        });
+      }
+
+      // counter-melody: one octave down, on the beat the melody leaves open
+      if (inBar === 1) {
+        const root = [261.63, 220.0, 174.61, 196.0][bar % 4];
+        this.tone({
+          freq: root,
+          dur: 1.4,
+          type: "triangle",
+          gain: 0.05,
+          attack: 0.14,
+          release: 0.9,
+          when,
+          filter: 1300,
+          pan: -0.18,
+          stem: "counter",
+        });
+        this.tone({
+          freq: root * 1.5,
+          dur: 1.0,
+          type: "triangle",
+          gain: 0.02,
+          attack: 0.2,
+          release: 0.7,
+          when: when + 0.28,
+          filter: 1100,
+          pan: 0.18,
+          stem: "counter",
+        });
+      }
     }
 
-    // music-box melody: pentatonic, sparse and gentle
+    // music-box melody: pentatonic, sparse and gentle. In the reprise it plays
+    // every beat, slower, with nothing under it — the tune on its own.
     const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
     const pattern = [0, 2, 4, 3, 5, 4, 2, 1, 3, 2, 0, 4];
     const idx = pattern[(beat * 5) % pattern.length];
-    const play = (beat * 7) % 9 !== 0 && !(bar === 3 && inBar === 2);
+    const play = reprise || ((beat * 7) % 9 !== 0 && !(bar === 3 && inBar === 2));
     if (play) {
       this.tone({
-        freq: scale[idx] * (bar >= 4 ? 1 : 1),
-        dur: 1.3,
+        freq: scale[idx],
+        dur: reprise ? 1.9 : 1.3,
         type: "triangle",
-        gain: 0.055,
+        gain: reprise ? 0.062 : 0.055,
         attack: 0.005,
-        release: 1.1,
+        release: reprise ? 1.5 : 1.1,
         when: when + (inBar === 2 ? 0.18 : 0),
         filter: 3600,
+        pan: reprise ? 0.12 : undefined,
+        stem: "melody",
       });
       this.tone({
         freq: scale[idx] * 2,
@@ -183,10 +606,11 @@ export class AudioKit {
         attack: 0.004,
         release: 0.4,
         when,
+        stem: "melody",
       });
     }
     // brushed shaker on the third beat
-    if (inBar === 2) this.noiseBurst(0.035, 0.05, 5200, "highpass", when);
+    if (!reprise && inBar === 2) this.noiseBurst(0.035, 0.05, 5200, "highpass", when, undefined, this.stems.perc);
   }
 
   private tone(o: ToneOpts) {
@@ -224,7 +648,7 @@ export class AudioKit {
       lfo.stop(when + o.dur + release + 0.1);
     }
     osc.connect(g);
-    const bus = this.musicBus;
+    const bus = (o.stem && this.stems[o.stem]) || this.musicBus;
     if (o.pan !== undefined && ctx.createStereoPanner) {
       const p = ctx.createStereoPanner();
       p.pan.value = o.pan;
@@ -237,7 +661,15 @@ export class AudioKit {
     osc.stop(when + o.dur + release + 0.05);
   }
 
-  private noiseBurst(gain: number, dur: number, freq: number, type: BiquadFilterType = "lowpass", when?: number, slideTo?: number) {
+  private noiseBurst(
+    gain: number,
+    dur: number,
+    freq: number,
+    type: BiquadFilterType = "lowpass",
+    when?: number,
+    slideTo?: number,
+    bus?: GainNode,
+  ) {
     const ctx = this.ctx;
     if (!ctx || !this.sfxBus || !this.noise) return;
     const t = when ?? ctx.currentTime;
@@ -253,7 +685,7 @@ export class AudioKit {
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(f);
     f.connect(g);
-    g.connect(this.sfxBus);
+    g.connect(bus ?? this.sfxBus);
     src.start(t);
     src.stop(t + dur + 0.05);
   }
@@ -372,6 +804,7 @@ export class AudioKit {
    * of them sound the same. Pree Pree and Rambo get the loud one.
    */
   motif(step = 0, loud = false) {
+    this.duck(900);
     const now = this.ctx?.currentTime ?? 0;
     const pent = [523.25, 587.33, 659.25, 783.99, 880.0];
     const pattern = [0, 2, 4, 3, 1];
@@ -447,6 +880,7 @@ export class AudioKit {
   }
 
   fanfare() {
+    this.duck(1600);
     const now = this.ctx?.currentTime ?? 0;
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568];
     notes.forEach((f, i) =>
