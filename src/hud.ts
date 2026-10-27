@@ -76,6 +76,68 @@ export function textWidth(ctx: Ctx, str: string, size: number, weight = 700, fon
 }
 
 /* ------------------------------------------------------------------ */
+/* Chips                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A chip sized from its own label, so a longer line never crowds it.
+ * The album's footer, the title prompt and the end card's one action all use
+ * this shape, which is what makes them read as the same interface.
+ */
+export function chipWidth(ctx: Ctx, label: string, scale: number, pad = 34) {
+  return textWidth(ctx, label, TYPE.ui * scale, 700) + pad * scale;
+}
+
+/**
+ * The chip itself: parchment for a secondary action, hearth for the primary
+ * one, with the drop shadow and hairline the album's paper uses.
+ */
+export function drawChip(
+  ctx: Ctx,
+  o: {
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    label: string;
+    scale: number;
+    tone?: "parchment" | "hearth";
+    alpha?: number;
+    /** 0..1 while a finger is down, so the chip answers the press. */
+    press?: number;
+  },
+) {
+  const s = o.scale;
+  const primary = o.tone === "hearth";
+  const press = clamp(o.press ?? 0, 0, 1);
+  const k = 1 - press * 0.04;
+  ctx.save();
+  ctx.globalAlpha = clamp(o.alpha ?? 1, 0, 1);
+  ctx.translate(o.x + o.w / 2, o.y + o.h / 2);
+  ctx.scale(k, k);
+  const w = o.w / k;
+  const h = o.h / k;
+  ctx.fillStyle = "rgba(18,11,8,0.34)";
+  rrect(ctx, -w / 2 + 2 * s, -h / 2 + 3 * s, w, h, h / 2);
+  ctx.fill();
+  if (primary) {
+    const g = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+    g.addColorStop(0, "#d07a58");
+    g.addColorStop(1, "#a04f35");
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = rgba(TOK.parchment, 0.97);
+  }
+  rrect(ctx, -w / 2, -h / 2, w, h, h / 2);
+  ctx.fill();
+  ctx.strokeStyle = primary ? "rgba(255,229,200,0.8)" : rgba(TOK.hearth, 0.55);
+  ctx.lineWidth = 1.6 * s;
+  ctx.stroke();
+  text(ctx, o.label, 0, s, TYPE.ui * s, primary ? "#fdf1dd" : TOK.ink, { align: "center", weight: 700 });
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------------ */
 /* Notifications                                                       */
 /* ------------------------------------------------------------------ */
 

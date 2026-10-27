@@ -307,6 +307,13 @@ well you know them: nothing to begin with, `met` once you have been close, and
 tap outside the spread, or Escape. Rows are measured before they are drawn, so
 the seven cats fit a phone in one page.
 
+The same paper, type scale and chip are the frame's own furniture now: the title
+screen stacks wordmark, subtitle, date and its *Tap to begin* chip from measured
+heights (a short window tightens the wordmark first, so the words can never
+reach the cast), and the end card is an album page — eyebrow, wordmark, four
+measured lines — with the crew spread under it when there is room for it and one
+*Play again* chip in the corner. Both use the same 17 px floor as the playfield.
+
 Palette: cream on cocoa glass, gold accents, rust primary, sage secondary.
 
 ---

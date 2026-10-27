@@ -537,6 +537,18 @@ export function drawFlip(
 /* The end-screen spread                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Height `drawSpread` will take for this many cards, so a caller can decide
+ * whether the spread fits above the photo before committing to the layout.
+ */
+export function spreadHeight(w: number, scale: number, crew: number) {
+  const s = scale;
+  const inner = Math.min(w, 460 * s) - 16 * s * 2;
+  const cell = inner / 4;
+  const medallion = Math.min(cell * 0.6, 46 * s);
+  return 30 * s + Math.ceil(crew / 4) * (medallion + 26 * s) + 26 * s + 26 * s;
+}
+
 /** Returns the height it used, so the caller can lay the photo out below it. */
 export function drawSpread(
   ctx: Ctx,
@@ -548,9 +560,8 @@ export function drawSpread(
   const inner = pw - padx * 2;
   const perRow = 4;
   const cell = inner / perRow;
-  const rows = Math.ceil(o.crew.length / perRow);
   const medallion = Math.min(cell * 0.6, 46 * s);
-  const h = 30 * s + rows * (medallion + 26 * s) + 26 * s + 26 * s;
+  const h = spreadHeight(o.w, s, o.crew.length);
 
   ctx.save();
   ctx.globalAlpha = clamp(o.alpha, 0, 1);
