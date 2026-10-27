@@ -90,15 +90,17 @@ for (let i = 0; i < 120 && (await dialogueOpen()); i++) {
 await page.waitForTimeout(500);
 await shot("gameplay");
 
-// ---- barnyard: walk out to the paddock gate -----------------------------
-// Walking east stops against the paddock fence, so the framing does not
-// depend on exactly how long the key is held; the step down lines Kari up
-// with the gate, and the pause lets the camera settle before the shot.
-await page.goto(`${base}/?scene=hens`, { waitUntil: "networkidle" });
-await page.waitForTimeout(1800);
-await hold("ArrowRight", 2600);
-await hold("ArrowDown", 600);
-await page.waitForTimeout(1000);
+// ---- barnyard: the assembled crew at the coop gate ----------------------
+// The cats scene starts with the whole crew collected, so this shot shows
+// the roundup rather than an empty homestead. Walking east stops against
+// the paddock fence, so the framing does not depend on exactly how long the
+// key is held; the pause afterwards lets the crew fan out around Kari and
+// the camera settle before the shutter.
+await page.goto(`${base}/?scene=cats`, { waitUntil: "networkidle" });
+await page.waitForTimeout(1400);
+await hold("ArrowDown", 2400);
+await hold("ArrowRight", 4000);
+await page.waitForTimeout(3000);
 await shot("herding");
 
 // ---- finale (blow out the candles) -------------------------------------
@@ -132,10 +134,12 @@ await sheet.evaluate(async () => {
   bg.addColorStop(1, "#b6cca0");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 900, 520);
+  // The poses are ~311px (standing) and ~224px (sitting) wide at 3.8x, so
+  // these anchors centre the three of them with even margins.
   const t = 0.7;
-  cast.drawDog(ctx, { x: 150, y: 430, t, facing: "left", scale: 4, panting: true });
-  cast.drawDog(ctx, { x: 420, y: 430, t, facing: "left", walking: true, phase: 1.1, scale: 4 });
-  cast.drawDog(ctx, { x: 690, y: 430, t, facing: "right", sitting: true, panting: true, scale: 4 });
+  cast.drawDog(ctx, { x: 191, y: 430, t, facing: "left", scale: 3.8, panting: true });
+  cast.drawDog(ctx, { x: 511, y: 430, t, facing: "left", walking: true, phase: 1.1, scale: 3.8 });
+  cast.drawDog(ctx, { x: 780, y: 430, t, facing: "right", sitting: true, panting: true, scale: 3.8 });
 });
 await sheet.screenshot({ path: `${OUT}/belma.png` });
 console.log("wrote", `${OUT}/belma.png`);

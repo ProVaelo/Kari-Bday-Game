@@ -312,6 +312,31 @@ export class AudioKit {
     this.fx({ freq: 124, dur: 1.0, type: "sine", gain: 0.02, filter: 500, vibrato: 8, vibratoRate: 24 });
   }
 
+  /** A dry hinge squeak: the hanging signs catching the wind. */
+  creak(level = 1) {
+    const now = this.ctx?.currentTime ?? 0;
+    this.fx({
+      freq: 170,
+      dur: 0.24,
+      type: "sawtooth",
+      gain: 0.026 * level,
+      slideTo: 250,
+      filter: 900,
+      vibrato: 16,
+      vibratoRate: 12,
+    });
+    this.fx({
+      freq: 150,
+      dur: 0.14,
+      type: "triangle",
+      gain: 0.017 * level,
+      slideTo: 205,
+      filter: 1100,
+      when: now + 0.21,
+    });
+    this.noiseBurst(0.012 * level, 0.22, 1700, "bandpass", now + 0.02, 800);
+  }
+
   cluck() {
     const now = this.ctx?.currentTime ?? 0;
     for (let i = 0; i < 3; i++) {

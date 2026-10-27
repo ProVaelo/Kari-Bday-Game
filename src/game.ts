@@ -36,23 +36,35 @@ import {
 } from "./paint";
 import {
   UI,
-  drawJoystick,
   drawPill,
   drawRoundButton,
   drawDialogue,
   iconCake,
   iconCat,
-  iconClock,
   iconDog,
-  iconHelp,
   iconHen,
   iconLasagna,
   iconPaw,
-  iconSpeaker,
   iconWand,
   wordmark,
   type Btn,
 } from "./ui";
+import {
+  MOTION,
+  Notifications,
+  TYPE,
+  drawCallButton,
+  drawEdgeMarker,
+  drawNote,
+  drawRibbon,
+  drawTouchStick,
+  drawVerbButton,
+  hudScale,
+  textWidth,
+  verbButtonBox,
+  type NoteKind,
+  type Rect as HudRect,
+} from "./hud";
 import * as W from "./world";
 
 type Mode = "title" | "play" | "finale" | "end";
@@ -308,6 +320,34 @@ export class Game {
   private w = 390;
   private h = 844;
   private dpr = 1;
+  /** Safe-area insets in CSS px, supplied by the host page. */
+  private inset = { top: 0, right: 0, bottom: 0, left: 0 };
+  private reduceMotion = false;
+  private haptics = true;
+  /** 0..1 wind envelope for the hanging signs. */
+  private gust = 0;
+  private gustT = 0;
+  private gustIn = 4 + Math.random() * 6;
+  /** True once the player has touched the page — gates haptics on real input. */
+  private interacted = false;
+  private helpToggles: Array<{ x: number; y: number; w: number; h: number; key: "motion" | "haptics" }> = [];
+  /** One chrome scale for the whole HUD, so a desktop does not look empty. */
+  private hud = 1;
+  /** The single notification line, plus the two that may be waiting behind it. */
+  private notes = new Notifications();
+  private ribbonBox: HudRect | null = null;
+  private ribbonCard: HudRect | null = null;
+  private ribbonChips: Array<HudRect & { kind: "help" | "sound" }> = [];
+  private ribbonOpen = false;
+  private ribbonPulse = 0;
+  private pips = -1;
+  private verbAppear = 0;
+  private callAppear = 0;
+  private joyAlpha = 0;
+  private edgeAlpha = 0;
+  private compass = { label: "", dist: 0, dx: 0, dy: 0 };
+  /** The porch lanterns, lit at six o'clock. */
+  private lightsOn = false;
 
   private mode: Mode = "title";
   private time = 0;
@@ -368,7 +408,6 @@ export class Game {
 
   private dialog: Dialog | null = null;
   private helpOpen = false;
-  private toast = { text: "", t: 0, dur: 0 };
   private hintShown = new Set<string>();
 
   private parts: P[] = [];
@@ -399,7 +438,50 @@ export class Game {
     } catch {
       this.best = 0;
     }
+    let savedMotion: string | null = null;
+    let savedHaptics: string | null = null;
+    try {
+      savedMotion = localStorage.getItem("foc_motion");
+      savedHaptics = localStorage.getItem("foc_haptics");
+    } catch {
+      /* private mode */
+    }
+    this.reduceMotion =
+      savedMotion === null
+        ? typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
+        : savedMotion === "1";
+    this.haptics = savedHaptics !== "0";
     this.resetRun();
+  }
+
+  private setMotion(on: boolean) {
+    this.reduceMotion = on;
+    try {
+      localStorage.setItem("foc_motion", on ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+    if (on) this.shake = 0;
+  }
+
+  private setHaptics(on: boolean) {
+    this.haptics = on;
+    try {
+      localStorage.setItem("foc_haptics", on ? "1" : "0");
+    } catch {
+      /* private mode */
+    }
+  }
+
+  /** Haptics are progressive enhancement: unsupported or blocked is a no-op. */
+  private buzz(pattern: number | number[]) {
+    if (!this.haptics || !this.interacted) return;
+    if (typeof navigator === "undefined" || typeof navigator.vibrate !== "function") return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      /* blocked by the browser */
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -492,7 +574,17 @@ export class Game {
     this.clock = 16 * 60 + 12;
     this.elapsed = 0;
     this.dialog = null;
-    this.toast = { text: "", t: 0, dur: 0 };
+    this.notes.clear();
+    this.notes.instant = this.reduceMotion;
+    this.pips = -1;
+    this.ribbonOpen = false;
+    this.ribbonPulse = 0;
+    this.verbAppear = 0;
+    this.callAppear = 0;
+    this.joyAlpha = 0;
+    this.edgeAlpha = 0;
+    this.compass = { label: "", dist: 0, dx: 0, dy: 0 };
+    this.lightsOn = false;
     this.hintShown.clear();
     this.parts = [];
     this.sparks = [];
@@ -505,10 +597,13 @@ export class Game {
     this.cam = { x: W.START.x, y: W.START.y - 30, zoom: this.cam.zoom };
   }
 
-  resize(w: number, h: number, dpr: number) {
+  resize(w: number, h: number, dpr: number, inset?: { top: number; right: number; bottom: number; left: number }) {
     this.w = w;
     this.h = h;
     this.dpr = dpr;
+    if (inset) this.inset = inset;
+    this.hud = hudScale(w, h);
+    this.notes.instant = this.reduceMotion;
     const canvas = this.ctx.canvas;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
@@ -524,12 +619,15 @@ export class Game {
     this.time += dt;
     if (this.mode === "title") this.titleT += dt;
     if (this.mode === "end") this.endT += dt;
-    if (this.toast.t > 0) this.toast.t -= dt;
+    this.notes.update(dt);
+    this.notes.instant = this.reduceMotion;
+    this.tickChrome(dt);
     this.btnFlash.action = Math.max(0, this.btnFlash.action - dt);
     this.btnFlash.call = Math.max(0, this.btnFlash.call - dt);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.updateParticles(dt);
     this.updateAmbient(dt);
+    this.updateWind(dt);
     this.updateSparks(dt);
 
     if (this.dialog) {
@@ -541,6 +639,11 @@ export class Game {
     if (this.mode === "play") {
       this.elapsed += dt;
       this.clock = Math.min(18 * 60 + 40, this.clock + dt / 3.4);
+      if (!this.lightsOn && this.clock >= 18 * 60) {
+        this.lightsOn = true;
+        this.audio.join();
+        this.notify("The porch lanterns come on — six o'clock.", "milestone");
+      }
       this.applyKeys();
       this.updateKari(dt);
       this.updateBelma(dt);
@@ -553,7 +656,7 @@ export class Game {
     } else if (this.mode === "end") {
       this.cheerT += dt;
       this.fireworkT -= dt;
-      if (this.fireworkT <= 0) {
+      if (this.fireworkT <= 0 && !this.reduceMotion) {
         this.fireworkT = 0.9 + Math.random() * 0.8;
         this.launchFirework();
       }
@@ -581,65 +684,117 @@ export class Game {
   /* Input                                                               */
   /* ------------------------------------------------------------------ */
 
-  private actionBtn(): Btn {
-    const c = this.contextAction();
-    return {
-      x: this.w - 84,
-      y: this.h - 116,
-      r: 46,
-      label: c.label,
-      icon: c.icon,
-      enabled: c.enabled,
-      primary: true,
-      pressed: this.btnFlash.action > 0,
-    };
+  /** One verb, sized to its own label, sitting where the thumb already is. */
+  private verbBox(): HudRect {
+    return verbButtonBox(this.ctx, this.contextAction().label, {
+      w: this.w,
+      h: this.h,
+      scale: this.hud,
+      pad: this.inset,
+    });
   }
 
-  private callBtn(): Btn {
-    const herding = this.looseHensNear(520).length > 0;
-    return {
-      x: this.w - 178,
-      y: this.h - 70,
-      r: 34,
-      label: herding ? "Belma" : "Call",
-      icon: herding ? iconDog : iconCat,
-      pressed: this.btnFlash.call > 0,
-      cooldown: herding ? clamp(this.belma.cool / 6, 0, 1) : 0,
-    };
+  /**
+   * The secondary control: it rides beside the verb while there is one, and
+   * slides into the thumb corner when the verb has nothing to say.
+   */
+  private callBtn() {
+    const s = this.hud;
+    const r = 38 * s;
+    const vb = this.verbBox();
+    const x = lerp(vb.x - 14 * s - r, this.w - 16 * s - this.inset.right - r, 1 - clamp(this.verbAppear, 0, 1));
+    return { x, y: this.h - 30 * s - this.inset.bottom - 32 * s, r };
   }
 
-  private muteBtn() {
-    return { x: this.w - 26, y: 28, r: 17 };
+  /**
+   * Chrome fades, never pops: one rule for the verb button, the call button,
+   * the touch stick and the edge marker.
+   */
+  private tickChrome(dt: number) {
+    const playing = this.mode === "play" && !this.dialog && !this.helpOpen;
+    const verb = playing && this.contextAction().enabled ? 1 : 0;
+    const call = playing && this.callAvailable() ? 1 : 0;
+    this.verbAppear = this.lerpChrome(this.verbAppear, verb, MOTION.quick, dt);
+    this.callAppear = this.lerpChrome(this.callAppear, call, MOTION.quick, dt);
+    this.joyAlpha = this.lerpChrome(this.joyAlpha, this.joy.active ? 1 : 0, this.joy.active ? MOTION.quick : 0.2, dt);
+    this.ribbonPulse = Math.max(0, this.ribbonPulse - dt * 5);
+    this.trackCompass(dt);
   }
 
-  private helpBtn() {
-    return { x: this.w - 64, y: 28, r: 17 };
+  private lerpChrome(v: number, target: number, dur: number, dt: number) {
+    if (this.reduceMotion) return target;
+    const step = dt / Math.max(0.01, dur);
+    return v < target ? Math.min(target, v + step) : Math.max(target, v - step);
+  }
+
+  /**
+   * The compass is an edge marker now: it only exists while its target is off
+   * screen, so the playfield keeps no permanent centre pill.
+   */
+  private trackCompass(dt: number) {
+    const t = this.compassTarget();
+    const s = this.hud;
+    this.compass = { label: "", dist: 0, dx: 0, dy: 0 };
+    let want = 0;
+    if (t.label) {
+      const z = this.cam.zoom;
+      const sx = this.w / 2 + (t.x - this.cam.x) * z;
+      const sy = this.h / 2 + (t.y - this.cam.y) * z;
+      const m = 46 * s;
+      const off =
+        sx < m + this.inset.left ||
+        sx > this.w - m - this.inset.right ||
+        sy < m + this.inset.top ||
+        sy > this.h - m - this.inset.bottom;
+      this.compass = {
+        label: t.label,
+        dist: Math.round(Math.hypot(t.x - this.kari.x, t.y - this.kari.y) / 10),
+        dx: sx - this.w / 2,
+        dy: sy - this.h / 2,
+      };
+      if (off) want = 1;
+    }
+    this.edgeAlpha = this.lerpChrome(this.edgeAlpha, want, want ? MOTION.quick : 0.3, dt);
   }
 
   private blowBtn() {
-    return { x: this.w / 2, y: this.h - 92, r: 56 };
+    return { x: this.w / 2, y: this.h - 92 - this.inset.bottom, r: 56 };
   }
 
   private replayBtn() {
-    return { x: this.w - 90, y: this.h - 46, r: 34 };
+    return { x: this.w - 90 - this.inset.right, y: this.h - 46 - this.inset.bottom, r: 34 };
   }
 
   private hit(x: number, y: number, b: { x: number; y: number; r: number }) {
     return Math.hypot(x - b.x, y - b.y) <= b.r + 10;
   }
 
+  private hitRect(x: number, y: number, r: HudRect | null, grow = 0) {
+    if (!r) return false;
+    return x >= r.x - grow && x <= r.x + r.w + grow && y >= r.y - grow && y <= r.y + r.h + grow;
+  }
+
   private pressFx(kind: "action" | "call") {
     this.btnFlash[kind] = 0.14;
-    if (navigator.vibrate) navigator.vibrate(kind === "action" ? 12 : 8);
+    this.buzz(kind === "action" ? 12 : 8);
   }
 
   pointerDown(x: number, y: number, id = 1) {
+    this.interacted = true;
     if (this.mode === "title") {
       void this.audio.unlock();
       this.begin();
       return;
     }
     if (this.helpOpen) {
+      for (const t of this.helpToggles) {
+        if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
+          if (t.key === "motion") this.setMotion(!this.reduceMotion);
+          else this.setHaptics(!this.haptics);
+          this.audio.click();
+          return;
+        }
+      }
       this.helpOpen = false;
       this.audio.click();
       return;
@@ -657,22 +812,37 @@ export class Game {
       return;
     }
 
-    // play mode chrome
-    if (this.hit(x, y, this.muteBtn())) {
-      this.audio.toggleMute();
-      return;
-    }
-    if (this.hit(x, y, this.helpBtn())) {
-      this.helpOpen = true;
+    // play mode chrome: the ribbon first, then the two contextual buttons
+    if (this.hitRect(x, y, this.ribbonBox, 6 * this.hud)) {
+      this.ribbonOpen = !this.ribbonOpen;
       this.audio.click();
       return;
     }
-    if (this.hit(x, y, this.actionBtn())) {
+    if (this.ribbonOpen) {
+      if (this.hitRect(x, y, this.ribbonCard)) {
+        for (const chip of this.ribbonChips) {
+          if (!this.hitRect(x, y, chip)) continue;
+          if (chip.kind === "help") {
+            this.helpOpen = true;
+            this.ribbonOpen = false;
+          } else {
+            this.audio.toggleMute();
+          }
+          this.audio.click();
+          return;
+        }
+        return; // a tap inside the card never reaches the homestead
+      }
+      this.ribbonOpen = false;
+      this.audio.click();
+      return;
+    }
+    if (this.verbAppear > 0.5 && this.hitRect(x, y, this.verbBox(), 12 * this.hud)) {
       this.pressFx("action");
       this.doAction();
       return;
     }
-    if (this.hit(x, y, this.callBtn())) {
+    if (this.callAppear > 0.5 && this.hit(x, y, this.callBtn())) {
       this.pressFx("call");
       this.doCall();
       return;
@@ -721,6 +891,7 @@ export class Game {
   }
 
   keyDown(code: string) {
+    this.interacted = true;
     if (code === "KeyM") {
       this.audio.toggleMute();
       return;
@@ -801,10 +972,12 @@ export class Game {
 
   private say(lines: Line[], onDone?: () => void) {
     this.dialog = { lines, i: 0, shown: 0, onDone };
+    this.ribbonOpen = false;
   }
 
-  private toastNow(text: string, dur = 4) {
-    this.toast = { text, t: dur, dur };
+  /** One line of news: queued, so nothing important is ever talked over. */
+  private notify(text: string, kind: NoteKind = "info") {
+    this.notes.push(text, kind);
   }
 
   private begin() {
@@ -820,7 +993,7 @@ export class Game {
         { who: "Belma", text: "Woof.", look: "belma" },
         { who: "Eric", text: "Seven cats. Eight hens and a rooster. Forty-one candles. I counted twice.", look: "eric" },
       ],
-      () => this.toastNow("Round up 7 cats and herd the flock back to the coop", 5),
+      () => this.notify("Round up 7 cats and herd the flock back to the coop", "milestone"),
     );
   }
 
@@ -829,7 +1002,7 @@ export class Game {
     this.mode = "play";
     this.cam.x = W.START.x;
     this.cam.y = W.START.y - 30;
-    this.toastNow("One more birthday. Everyone is loose again!", 4);
+    this.notify("One more birthday. Everyone is loose again!", "milestone");
     this.audio.join();
   }
 
@@ -1097,29 +1270,22 @@ export class Game {
     const prevX = cat.x;
     const prevY = cat.y;
     const slot = Math.max(0, cat.slot);
-    let tx: number;
-    let ty: number;
-    if (this.trail.length < 10) {
-      // Kari has not walked far yet: line the parade up behind her
-      const f = this.kari.facing;
-      const dir = f === "left" ? { x: 1, y: 0 } : f === "right" ? { x: -1, y: 0 } : f === "up" ? { x: 0, y: 1 } : { x: 0, y: -1 };
-      const off = 42 + slot * 24;
-      const side = slot % 2 === 0 ? 11 : -11;
-      tx = this.kari.x + dir.x * off - dir.y * side;
-      ty = this.kari.y + dir.y * off + dir.x * side;
-    } else {
-      const idx = this.trail.length - 1 - (slot + 1) * 3;
-      const tgt = idx >= 0 ? this.trail[idx] : { x: this.kari.x, y: this.kari.y };
-      tx = tgt.x;
-      ty = tgt.y;
-      const lateral = (slot % 2 === 0 ? 1 : -1) * (10 + (slot % 3) * 4);
-      const p = this.trail[Math.max(0, idx - 1)];
-      const nx = tgt.x - p.x;
-      const ny = tgt.y - p.y;
-      const nl = Math.hypot(nx, ny) || 1;
-      tx += (-ny / nl) * lateral;
-      ty += (nx / nl) * lateral;
-    }
+    // A seven-cat conga line is longer than the camera can show, so the crew
+    // gathers in two loose ranks behind Kari instead: everyone stays on
+    // screen and readable, and nobody stands in your way.
+    const rank = slot < 4 ? 0 : 1;
+    const count = rank === 0 ? 4 : 3;
+    const i = rank === 0 ? slot : slot - 4;
+    const spread = (i - (count - 1) / 2) * (rank === 0 ? 0.66 : 0.9);
+    // alternate depth so neighbours never sit shoulder to shoulder, and fan the
+    // back rank wider so it peeks around the front one
+    const radius =
+      (rank === 0 ? (i % 2 === 0 ? 64 : 84) : 116) + Math.sin(this.time * 1.6 + slot) * 3;
+    const f = this.kari.facing;
+    const behind = f === "left" ? 0 : f === "right" ? Math.PI : f === "up" ? Math.PI / 2 : -Math.PI / 2;
+    const a = behind + spread;
+    const tx = this.kari.x + Math.cos(a) * radius;
+    const ty = this.kari.y + Math.sin(a) * radius * 0.8;
     let dx = tx - cat.x;
     let dy = ty - cat.y;
     const d = Math.hypot(dx, dy);
@@ -1131,7 +1297,7 @@ export class Game {
     }
     const slow = cat.key === "garfield" ? 0.62 : cat.key === "frank" ? 0.58 : 1;
     const far = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
-    const speed = (far > 420 ? 330 : 230) * slow;
+    const speed = (far > 380 ? 360 : 250) * slow;
     const step = Math.min(d, speed * dt);
     cat.x += (dx / d) * step;
     cat.y += (dy / d) * step;
@@ -1141,13 +1307,16 @@ export class Game {
       const ox = cat.x - other.x;
       const oy = cat.y - other.y;
       const od = Math.hypot(ox, oy);
-      if (od > 0.01 && od < 27) {
-        cat.x += (ox / od) * (27 - od) * 0.55;
-        cat.y += (oy / od) * (27 - od) * 0.55;
+      if (od > 0.01 && od < 32) {
+        cat.x += (ox / od) * (32 - od) * 0.75;
+        cat.y += (oy / od) * (32 - od) * 0.75;
       }
     }
     this.resolve(cat, 9);
     cat.moving = true;
+    // A cat that sat down at its slot stands back up as soon as it has to
+    // walk again — otherwise it slides along the ground still sitting.
+    cat.sitting = false;
     cat.facing = dx > 0 ? "right" : "left";
     cat.phase += dt * (6 + speed * 0.02);
 
@@ -1292,14 +1461,14 @@ export class Game {
         this.audio.cooped();
         this.addFeathers(hen.x, hen.y, 8);
         const count = this.hens.filter((h) => h.state === "cooped").length;
-        if (count === 3) this.toastNow("Three birds home. Six to go.", 3.4);
-        else if (count === 6) this.toastNow("Six in the coop! Belma is very proud.", 3.4);
+        if (count === 3) this.notify("Three birds home. Six to go.", "milestone");
+        else if (count === 6) this.notify("Six in the coop! Belma is very proud.", "milestone");
         else if (count === 9) {
-          this.toastNow("The whole flock is back in the coop!", 4.5);
+          this.notify("The whole flock is back in the coop!", "milestone");
           this.audio.fanfare();
         }
         this.shake = 0.4;
-        if (navigator.vibrate) navigator.vibrate(18);
+        this.buzz(18);
       }
     }
   }
@@ -1356,15 +1525,15 @@ export class Game {
     for (const cat of this.cats) {
       if (cat.state !== "wild" || cat.hidden) continue;
       const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
-      if (d < 240 && !this.hintShown.has(cat.key) && this.toast.t <= 0) {
+      if (d < 240 && !this.hintShown.has(cat.key)) {
         this.hintShown.add(cat.key);
-        this.toastNow(cat.quirk, 4.6);
+        this.notify(cat.quirk, "hint");
       }
     }
     const done = this.cats.every((c) => c.state === "following") && this.hens.every((h) => h.state === "cooped");
     if (done && !this.allGathered) {
       this.allGathered = true;
-      this.toastNow("Everyone's here! Get to the porch — Eric has the cake.", 6);
+      this.notify("Everyone's here! Get to the porch — Eric has the cake.", "milestone");
       this.audio.fanfare();
       this.cheerT = 0;
       for (let i = 0; i < 24; i++) this.addConfetti(this.kari.x, this.kari.y - 40, 1);
@@ -1568,7 +1737,17 @@ export class Game {
     if (follower) return { label: "Pet", icon: iconPaw, enabled: true };
     if (this.near(this.belma.x, this.belma.y, 82)) return { label: "Pet", icon: iconDog, enabled: true };
     if (this.looseHensNear(165).length) return { label: "Shoo", icon: iconHen, enabled: true };
-    return { label: "Wave", icon: iconPaw, enabled: true };
+    // nothing within reach: the button leaves the screen rather than saying nothing
+    return { label: "Wave", icon: iconPaw, enabled: false };
+  }
+
+  /**
+   * CALL has something to say when Belma has a flock to move or a cat is inside
+   * pspsps range, so the secondary button exists only when it can act.
+   */
+  private callAvailable() {
+    if (this.looseHensNear(520).length) return true;
+    return this.cats.some((c) => c.state === "wild" && Math.hypot(c.x - this.kari.x, c.y - this.kari.y) < 280);
   }
 
   private doAction() {
@@ -1580,7 +1759,7 @@ export class Game {
       this.hasLasagna = true;
       this.audio.pickup();
       this.addFloater(k.x, k.y - 70, "Lasagna acquired", "#ffe7b8", 16);
-      this.toastNow("That's Garfield's favourite. He can smell it already.", 4);
+      this.notify("That's Garfield's favourite. He can smell it already.");
       return;
     }
     if (!this.wandTaken && this.near(W.WAND_SPOT.x, W.WAND_SPOT.y, 72)) {
@@ -1588,7 +1767,7 @@ export class Game {
       this.hasWand = true;
       this.audio.pickup();
       this.addFloater(k.x, k.y - 70, "Feather wand! ", "#ffe7b8", 16);
-      this.toastNow("Pheoby is going to pretend she doesn't care.", 4);
+      this.notify("Pheoby is going to pretend she doesn't care.");
       return;
     }
 
@@ -1603,10 +1782,10 @@ export class Game {
         this.audio.purr();
         this.addHearts(gar.x, gar.y - 26, 10);
         this.addFloater(gar.x, gar.y - 46, "om nom nom", "#ffe7b8", 15);
-        this.toastNow("Garfield finishes the lasagna. He supposes he'll come along.", 4.2);
+        this.notify("Garfield finishes the lasagna. He supposes he'll come along.");
         return;
       }
-      this.toastNow("Garfield sniffs the air. He can smell lasagna on the porch table.", 4.5);
+      this.notify("Garfield sniffs the air. He can smell lasagna on the porch table.", "hint");
       this.audio.meow(0.85);
       return;
     }
@@ -1622,7 +1801,7 @@ export class Game {
         this.joinCat(frank);
       } else {
         this.addFloater(frank.x, frank.y - 46, `${frank.purr} / 3 pets`, "#ffe7b8", 14);
-        this.toastNow("Frank purrs. He will not be rushed. Two more pets.", 3);
+        this.notify("Frank purrs. He will not be rushed. Two more pets.", "hint");
       }
       return;
     }
@@ -1634,7 +1813,7 @@ export class Game {
         this.addFloater(pheoby.x, pheoby.y - 44, "Pheoby deigns to follow", "#ffe7b8", 15);
         this.joinCat(pheoby);
       } else {
-        this.toastNow("Pheoby stares at you. She wants the feather wand — it's by the barn.", 4.5);
+        this.notify("Pheoby stares at you. She wants the feather wand — it's by the barn.", "hint");
         this.audio.meow(1.3);
       }
       return;
@@ -1650,7 +1829,7 @@ export class Game {
         this.addFloater(ella.x, ella.y - 44, "Ella leans in", "#ffe7b8", 14);
         if (ella.trust > 1.1) this.joinCat(ella);
       } else {
-        this.toastNow("Ella flinches. Move slowly — don't run near her.", 4);
+        this.notify("Ella flinches. Move slowly — don't run near her.", "hint");
         ella.fleeT = 0.4;
       }
       return;
@@ -1658,14 +1837,14 @@ export class Game {
 
     const pree = this.cat("pree");
     if (pree.state === "wild" && this.near(pree.x, pree.y, 168)) {
-      this.toastNow("Something small is in the reeds. Stand still and be patient.", 4.5);
+      this.notify("Something small is in the reeds. Stand still and be patient.", "hint");
       return;
     }
 
     for (const key of ["charles", "max"]) {
       const c = this.cat(key);
       if (c.state === "wild" && this.near(c.x, c.y, 130)) {
-        this.toastNow(c.quirk, 4.5);
+        this.notify(c.quirk, "hint");
         this.audio.meow(1.1);
         return;
       }
@@ -1725,11 +1904,11 @@ export class Game {
       if (dc < 215 && dm < 215) {
         this.joinCat(charles);
         this.joinCat(max);
-        this.toastNow("The brothers come running. Together, always.", 3.6);
+        this.notify("The brothers come running. Together, always.");
         return;
       }
       if (dc < 265 || dm < 265) {
-        this.toastNow("Only one brother is close. Get them both inside the ring, then call.", 4);
+        this.notify("Only one brother is close. Get them both inside the ring, then call.", "hint");
         return;
       }
     }
@@ -1739,9 +1918,9 @@ export class Game {
       if (this.hasWand) {
         this.addHearts(pheoby.x, pheoby.y - 24, 6);
         this.joinCat(pheoby);
-        this.toastNow("Pheoby descends from the fence with tremendous dignity.", 4);
+        this.notify("Pheoby descends from the fence with tremendous dignity.");
       } else {
-        this.toastNow("Pheoby does not come for pspsps. Try the feather wand.", 4);
+        this.notify("Pheoby does not come for pspsps. Try the feather wand.", "hint");
         this.audio.meow(1.32);
       }
       return;
@@ -1752,13 +1931,13 @@ export class Game {
       ella.fleeT = 0.5;
       ella.trust = 0;
       ella.alertT = 1.2;
-      this.toastNow("Ella startles at the call. Go quietly and slowly.", 4);
+      this.notify("Ella startles at the call. Go quietly and slowly.", "hint");
       return;
     }
 
     const pree = this.cat("pree");
     if (pree.state === "wild" && Math.hypot(pree.x - this.kari.x, pree.y - this.kari.y) < 220) {
-      this.toastNow("The reeds twitch. Pree Pree is watching. Stand still.", 4);
+      this.notify("The reeds twitch. Pree Pree is watching. Stand still.", "hint");
       return;
     }
 
@@ -1773,7 +1952,7 @@ export class Game {
   private sendBelma() {
     if (this.belma.mode === "herd") return;
     if (this.belma.cool > 0) {
-      this.toastNow("Belma is catching her breath. One moment.", 2.2);
+      this.notify("Belma is catching her breath. One moment.");
       return;
     }
     this.belma.mode = "herd";
@@ -1784,8 +1963,8 @@ export class Game {
     this.audio.bark(1.1);
     this.shake = 0.45;
     this.addFloater(this.belma.x, this.belma.y - 52, "Go get 'em, Belma!", "#ffe7b8", 15);
-    this.toastNow("Belma is driving the flock toward the gate!", 3);
-    if (navigator.vibrate) navigator.vibrate([10, 30, 10]);
+    this.notify("Belma is driving the flock toward the gate!");
+    this.buzz([10, 30, 10]);
   }
 
   private shooHens(hens: HenEnt[]) {
@@ -1815,9 +1994,9 @@ export class Game {
     this.addFloater(cat.x, cat.y - 48, `${cat.name} joins the parade!`, "#ffe7b8", 16);
     this.audio.join();
     this.audio.meow(cat.key === "pree" ? 1.6 : 1.05, cat.key === "pree");
-    if (navigator.vibrate) navigator.vibrate(14);
+    this.buzz(14);
     const all = this.cats.every((c) => c.state === "following");
-    if (all) this.toastNow("All seven cats! Now let's get the flock home.", 4.5);
+    if (all) this.notify("All seven cats! Now let's get the flock home.", "milestone");
   }
 
   private talkToEric() {
@@ -1917,7 +2096,8 @@ export class Game {
             facing: cat.facing,
             walking: cat.moving,
             phase: cat.phase,
-            sitting: cat.sitting,
+            // a moving cat is always on its feet, even if it sat down at rest
+            sitting: cat.sitting && !cat.moving,
             scale: cat.scale,
             blink: cat.blink > 0,
             purr: cat.purr,
@@ -2037,14 +2217,15 @@ export class Game {
     const ctx = this.ctx;
     this.drawWorldLayer(ctx);
     this.drawLighting(ctx);
-    this.drawHUD(ctx);
+    this.drawHudLayer(ctx);
     if (!this.dialog) this.drawControls(ctx);
   }
 
   private worldTransform(ctx: CanvasRenderingContext2D) {
     const z = this.cam.zoom;
-    const sx = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
-    const sy = this.shake > 0 ? (Math.random() - 0.5) * 10 * this.shake : 0;
+    const shake = this.reduceMotion ? 0 : this.shake;
+    const sx = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
+    const sy = shake > 0 ? (Math.random() - 0.5) * 10 * shake : 0;
     ctx.save();
     ctx.translate(this.w / 2, this.h / 2);
     ctx.scale(z, z);
@@ -2055,6 +2236,8 @@ export class Game {
     this.worldTransform(ctx);
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(this.worldBase, 0, 0, W.WORLD_W, W.WORLD_H);
+    W.drawHangingSigns(ctx, this.time, this.reduceMotion ? 0 : 1, this.reduceMotion ? 0 : this.gust);
+    if (this.lightsOn) W.drawPorchLanterns(ctx, this.time, this.reduceMotion ? 0 : 1);
     this.drawPondShimmer(ctx);
     this.drawWildRings(ctx);
     this.drawButterflies(ctx);
@@ -2123,7 +2306,8 @@ export class Game {
       const d = Math.hypot(this.kari.x - cat.x, this.kari.y - cat.y);
       if (d > 340) continue;
       const fade = clamp((340 - d) / 70, 0, 1);
-      const py = cat.y - (cat.sitting ? 60 : 46) * cat.scale + Math.sin(this.time * 2 + cat.phase) * 2.5;
+      const py =
+        cat.y - (cat.sitting && !cat.moving ? 60 : 46) * cat.scale + Math.sin(this.time * 2 + cat.phase) * 2.5;
       ctx.save();
       ctx.globalAlpha = fade;
       if (cat.key === "pree" && cat.hidden) {
@@ -2195,6 +2379,7 @@ export class Game {
   }
 
   private drawButterflies(ctx: CanvasRenderingContext2D) {
+    if (this.reduceMotion) return;
     for (let i = 0; i < 5; i++) {
       const f = W.FLOWERS[(i * 3) % W.FLOWERS.length];
       const x = f.x + Math.cos(this.time * 0.45 + i * 1.7) * 34;
@@ -2246,84 +2431,55 @@ export class Game {
   /* HUD                                                                 */
   /* ------------------------------------------------------------------ */
 
-  private drawHUD(ctx: CanvasRenderingContext2D) {
-    const w = this.w;
+  /**
+   * The Quiet Ribbon: pips, the goal and the clock in one element, with the
+   * notification line borrowing its second row so nothing ever stacks.
+   */
+  private drawHudLayer(ctx: CanvasRenderingContext2D) {
+    const s = this.hud;
     const found = this.cats.filter((c) => c.state === "following").length;
     const cooped = this.hens.filter((h) => h.state === "cooped").length;
-
-    drawPill(ctx, 12, 12, 92, 32);
-    iconCat(ctx, 30, 28, 9.5, UI.cream);
-    text(ctx, `${found}/7`, 50, 28, 13, UI.cream, { weight: 700 });
-
-    drawPill(ctx, 12, 50, 92, 32);
-    iconHen(ctx, 30, 28 + 38, 9.5, UI.cream);
-    text(ctx, `${cooped}/9`, 50, 66, 13, UI.cream, { weight: 700 });
-
-    // held items
-    let iy = 98;
-    if (this.hasLasagna) {
-      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
-      iconLasagna(ctx, 30, iy + 13, 8, UI.gold);
-      iy += 32;
+    if (found + cooped !== this.pips) {
+      if (this.pips >= 0) this.ribbonPulse = 1;
+      this.pips = found + cooped;
     }
-    if (this.hasWand) {
-      drawPill(ctx, 12, iy, 50, 26, "rgba(43,29,22,0.6)");
-      iconWand(ctx, 30, iy + 13, 8, UI.gold);
-    }
-
-    const cw = 122;
-    drawPill(ctx, w / 2 - cw / 2, 12, cw, 32);
-    iconClock(ctx, w / 2 - cw / 2 + 18, 28, 8, UI.cream);
-    text(ctx, this.clockLabel(), w / 2 - cw / 2 + 32, 28, 12.5, UI.cream, { weight: 700 });
-
-    // mute + help
-    for (const b of [this.muteBtn(), this.helpBtn()]) {
-      ctx.save();
-      ctx.fillStyle = "rgba(43,29,22,0.62)";
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, b.r, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(247,233,207,0.25)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      ctx.restore();
-    }
-    iconSpeaker(ctx, this.muteBtn().x, this.muteBtn().y, 7, UI.cream, this.audio.muted);
-    iconHelp(ctx, this.helpBtn().x, this.helpBtn().y, 7, UI.cream);
-
-    // compass
-    this.drawCompass(ctx);
-
-    ctx.save();
-    text(ctx, this.objectiveText(), w / 2, 94, 11, "rgba(255,243,214,0.92)", {
-      align: "center",
-      weight: 700,
-      stroke: "rgba(42,26,18,0.6)",
-      strokeWidth: 3,
+    const n = this.notes.active;
+    const res = drawRibbon(ctx, {
+      w: this.w,
+      h: this.h,
+      scale: s,
+      pad: this.inset,
+      cats: found,
+      birds: cooped,
+      catsTotal: this.cats.length,
+      birdsTotal: this.hens.length,
+      objective: this.objectiveText(),
+      clock: this.clockLabel(),
+      note: n ? { text: n.text, kind: n.kind, alpha: this.notes.alpha } : null,
+      open: this.ribbonOpen,
+      pulse: this.reduceMotion ? 0 : this.ribbonPulse,
+      t: this.time,
+      inHand: [this.hasLasagna ? "lasagna" : "", this.hasWand ? "feather wand" : ""].filter((x) => x.length > 0),
+      sound: !this.audio.muted,
     });
-    ctx.restore();
+    this.ribbonBox = res.box;
+    this.ribbonCard = res.card;
+    this.ribbonChips = res.chips;
 
-    // toast
-    if (this.toast.t > 0) {
-      const t = this.toast;
-      const fade = Math.min(1, (t.dur - t.t) / 0.25, t.t / 0.4);
-      const lines = wrapText(ctx, t.text, Math.min(this.w - 100, 390), 12, 600);
-      const bw = Math.min(this.w - 40, 420);
-      const bh = 16 + lines.length * 17;
-      const bx = this.w / 2 - bw / 2;
-      const by = 108;
-      ctx.save();
-      ctx.globalAlpha = clamp(fade, 0, 1);
-      ctx.fillStyle = "rgba(38,24,18,0.82)";
-      rrect(ctx, bx, by, bw, bh, 14);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(232,196,107,0.4)";
-      ctx.lineWidth = 1.2;
-      ctx.stroke();
-      lines.forEach((ln, i) =>
-        text(ctx, ln, this.w / 2, by + 12 + 8 + i * 17, 12, UI.cream, { align: "center", weight: 600 }),
-      );
-      ctx.restore();
+    if (this.edgeAlpha > 0.01 && this.compass.label) {
+      drawEdgeMarker(ctx, {
+        w: this.w,
+        h: this.h,
+        pad: this.inset,
+        scale: s,
+        dx: this.compass.dx,
+        dy: this.compass.dy,
+        label: this.compass.label,
+        dist: this.compass.dist,
+        alpha: this.edgeAlpha,
+        t: this.time,
+        topClear: res.box.y + res.box.h + 10 * s,
+      });
     }
   }
 
@@ -2362,36 +2518,43 @@ export class Game {
     return best ?? { x: this.kari.x, y: this.kari.y, label: "" };
   }
 
-  private drawCompass(ctx: CanvasRenderingContext2D) {
-    const t = this.compassTarget();
-    if (!t.label) return;
-    const cx = this.w / 2;
-    const cy = 66;
-    const ang = Math.atan2(t.y - this.kari.y, t.x - this.kari.x);
-    const dist = Math.round(Math.hypot(t.x - this.kari.x, t.y - this.kari.y) / 10);
-    drawPill(ctx, cx - 74, cy - 14, 148, 28, "rgba(43,29,22,0.55)");
-    ctx.save();
-    ctx.translate(cx - 52, cy);
-    ctx.rotate(ang);
-    ctx.fillStyle = UI.gold;
-    ctx.beginPath();
-    ctx.moveTo(9, 0);
-    ctx.lineTo(-6, -6.4);
-    ctx.lineTo(-3, 0);
-    ctx.lineTo(-6, 6.4);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-    text(ctx, t.label, cx - 34, cy, 10.5, UI.cream, { weight: 700 });
-    text(ctx, `${dist}m`, cx + 54, cy, 10, "rgba(247,233,207,0.72)", { align: "right", weight: 600 });
-  }
-
   private drawControls(ctx: CanvasRenderingContext2D) {
-    const bx = this.joy.active ? this.joy.ox : 92;
-    const by = this.joy.active ? this.joy.oy : this.h - 104;
-    drawJoystick(ctx, bx, by, this.joy.x, this.joy.y, this.joy.active || Math.hypot(this.moveX, this.moveY) > 0.05);
-    drawRoundButton(ctx, this.actionBtn());
-    drawRoundButton(ctx, this.callBtn());
+    const s = this.hud;
+    if (this.joyAlpha > 0.01) {
+      drawTouchStick(ctx, {
+        x: this.joy.ox,
+        y: this.joy.oy,
+        dx: this.joy.x,
+        dy: this.joy.y,
+        alpha: this.joyAlpha,
+        scale: s,
+      });
+    }
+    const c = this.contextAction();
+    if (this.verbAppear > 0.01) {
+      drawVerbButton(ctx, {
+        box: this.verbBox(),
+        scale: s,
+        label: c.label,
+        icon: c.icon,
+        pressed: this.btnFlash.action > 0,
+        appear: this.verbAppear,
+      });
+    }
+    if (this.callAppear > 0.01) {
+      const herding = this.looseHensNear(520).length > 0;
+      const b = this.callBtn();
+      drawCallButton(ctx, {
+        x: b.x,
+        y: b.y,
+        r: b.r,
+        scale: s,
+        icon: herding ? iconDog : iconCat,
+        cooldown: herding ? clamp(this.belma.cool / 6, 0, 1) : 0,
+        appear: this.callAppear,
+        pressed: this.btnFlash.call > 0,
+      });
+    }
   }
 
   private drawDialogueUI() {
@@ -2450,10 +2613,10 @@ export class Game {
     ctx.save();
     ctx.fillStyle = "rgba(20,13,9,0.78)";
     ctx.fillRect(0, 0, w, h);
-    const pw = Math.min(w - 28, 440);
+    const pw = Math.min(w - 28 - this.inset.left - this.inset.right, 460);
     const px = w / 2 - pw / 2;
-    const py = Math.max(20, h * 0.06);
-    const ph = Math.min(h - 40, 545);
+    const py = Math.max(20 + this.inset.top, h * 0.06);
+    const ph = clamp(h - 40 - this.inset.top - this.inset.bottom, 420, 780);
     ctx.fillStyle = "rgba(247,233,207,0.97)";
     rrect(ctx, px, py, pw, ph, 22);
     ctx.fill();
@@ -2461,33 +2624,82 @@ export class Game {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    text(ctx, "HOW TO PLAY", w / 2, py + 26, 15, "#7a3f2b", { align: "center", weight: 700 });
+    // The card carries 17px copy, so its height is measured rather than
+    // assumed: on a short phone the leading tightens, and the flavour line is
+    // the first thing to go.
+    const hs = TYPE.ui * this.hud;
+    text(ctx, "HOW TO PLAY", w / 2, py + 30, hs * 1.15, "#7a3f2b", { align: "center", weight: 700 });
     const lx = px + 22;
-    let ly = py + 54;
-    const line = (s: string, color = "#3a2318", size = 11.5, weight = 500) => {
-      const lines = wrapText(ctx, s, pw - 44, size, weight);
-      for (const ln of lines) {
-        text(ctx, ln, lx, ly, size, color, { weight });
-        ly += size + 5;
+    const textW = pw - 44;
+    type Block = { head: boolean; text: string; color: string; weight: number };
+    const blocks: Block[] = [
+      { head: false, text: "Move: drag the left side of the screen (or WASD / arrows).", color: "#3a2318", weight: 600 },
+      { head: false, text: "CALL: pspsps for cats. In the barnyard it sends Belma to herd the flock.", color: "#3a2318", weight: 600 },
+      { head: false, text: "DO: take, pet, feed, talk, shoo. The button says what Kari will do.", color: "#3a2318", weight: 600 },
+      { head: true, text: "THE CREW", color: "#a04f35", weight: 700 },
+      { head: false, text: "Garfield — orange. Only moves for lasagna (porch table).", color: "#4a3020", weight: 500 },
+      { head: false, text: "Frank — Persian. Wants exactly three pets on the porch bench.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Pheoby — Himalayan. Lure her with the feather wand from the hay bale.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Charles & Max — black-and-white brothers. Call when both are near.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Ella — gray. Walk slowly; running scares her off.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Pree Pree — tiny brown tiger tabby. Stand still by the reeds.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Eight hens and Rambo the rooster — herd them through the coop gate.", color: "#4a3020", weight: 500 },
+      { head: false, text: "NO FAILING — the party is at six, with or without the crew. Faster is just braver.", color: "#7a3f2b", weight: 600 },
+    ];
+    let rows = blocks.map((b) => wrapText(ctx, b.text, textW, hs, b.weight));
+    const startY = py + 58;
+    const reserved = 152; // the two toggles, the close line and their margins
+    const heightOf = () => rows.reduce((n, r) => n + r.length * leading + 3, 0);
+    let leading = hs + 6;
+    if (startY + heightOf() > py + ph - reserved) {
+      leading = hs + 1;
+      if (startY + heightOf() > py + ph - reserved) {
+        blocks.pop();
+        rows = rows.slice(0, blocks.length);
       }
-      ly += 2;
-    };
-    line("Move: drag the left side of the screen (or WASD / arrows).", "#3a2318", 12, 600);
-    line("CALL: pspsps for cats. In the barnyard it sends Belma to herd the flock.", "#3a2318", 12, 600);
-    line("DO: take, pet, feed, talk, shoo. The label shows what Kari will do.", "#3a2318", 12, 600);
-    ly += 4;
-    text(ctx, "THE CREW", lx, ly, 11, "#a04f35", { weight: 700 });
-    ly += 18;
-    line("Garfield — orange. Only moves for lasagna (porch table).", "#4a3020");
-    line("Frank — Persian. Wants exactly three pets on the porch bench.", "#4a3020");
-    line("Pheoby — Himalayan. Lure her with the feather wand from the hay bale.", "#4a3020");
-    line("Charles & Max — black-and-white brothers. Call when both are near.", "#4a3020");
-    line("Ella — gray. Walk slowly; running scares her off.", "#4a3020");
-    line("Pree Pree — tiny brown tiger tabby. Stand still by the reeds.", "#4a3020");
-    line("Eight hens and Rambo the rooster — herd them through the coop gate.", "#4a3020");
-    ly += 4;
-    line("NO FAILING — the party is at six, with or without the crew. Faster is just braver.", "#7a3f2b", 10.5, 600);
-    text(ctx, "tap anywhere to close", w / 2, py + ph - 16, 10, "rgba(90,60,40,0.65)", {
+    }
+    let ly = startY;
+    blocks.forEach((b, i) => {
+      if (b.head) ly += 6;
+      for (const ln of rows[i]) {
+        text(ctx, ln, lx, ly, hs, b.color, { weight: b.weight });
+        ly += leading;
+      }
+      ly += 3;
+    });
+
+    // the two preferences worth reaching mid-round
+    // full-width rows: a 17px label and a switch do not share half a card
+    this.helpToggles = [];
+    const tw = pw - 44;
+    const ty = py + ph - 140;
+    const opts: Array<{ key: "motion" | "haptics"; label: string; on: boolean }> = [
+      { key: "motion", label: "Reduced motion", on: this.reduceMotion },
+      { key: "haptics", label: "Haptics", on: this.haptics },
+    ];
+    opts.forEach((o, i) => {
+      const tx = lx;
+      const tyRow = ty + i * 52;
+      ctx.save();
+      ctx.fillStyle = o.on ? "rgba(127,145,102,0.22)" : "rgba(42,26,20,0.07)";
+      rrect(ctx, tx, tyRow, tw, 44, 22);
+      ctx.fill();
+      ctx.strokeStyle = o.on ? "rgba(90,110,70,0.7)" : "rgba(42,26,20,0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(ctx, o.label, tx + 18, tyRow + 22, hs, "#3a2318", { weight: 700 });
+      ctx.fillStyle = o.on ? "#7f9166" : "rgba(60,40,30,0.3)";
+      rrect(ctx, tx + tw - 62, tyRow + 11, 48, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = "#fdf5e4";
+      ctx.beginPath();
+      ctx.arc(tx + tw - (o.on ? 25 : 51), tyRow + 22, 8.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+      this.helpToggles.push({ x: tx, y: tyRow, w: tw, h: 44, key: o.key });
+    });
+
+    text(ctx, "tap anywhere to close", w / 2, py + ph - 22, hs, "rgba(90,60,40,0.65)", {
       align: "center",
       weight: 600,
     });
@@ -2526,6 +2738,7 @@ export class Game {
     const t = this.endT;
     const s = clamp(Math.min(w / 430, h / 820), 0.7, 1.45);
     const cx = w / 2;
+    const iy = this.inset.top;
 
     const sky = ctx.createLinearGradient(0, 0, 0, h);
     sky.addColorStop(0, "#1c1730");
@@ -2626,7 +2839,7 @@ export class Game {
     ctx.globalAlpha = 1;
 
     // the photo
-    const feet = h * 0.845;
+    const feet = h * 0.845 - this.inset.bottom * 0.6;
     this.drawPartyPhoto(ctx, cx, feet, s, t);
 
     // card
@@ -2634,13 +2847,13 @@ export class Game {
     const cardX = cx - cardW / 2;
     ctx.save();
     ctx.fillStyle = "rgba(30,20,26,0.72)";
-    rrect(ctx, cardX, 12, cardW, 176, 20);
+    rrect(ctx, cardX, 12 + iy, cardW, 176, 20);
     ctx.fill();
     ctx.strokeStyle = "rgba(232,196,107,0.4)";
     ctx.lineWidth = 1.4;
     ctx.stroke();
-    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36, 11, UI.gold, { align: "center", weight: 700 });
-    wordmark(ctx, cx, 92, "KARI!", "", clamp(w * 0.13, 34, 62));
+    text(ctx, "HAPPY 41st BIRTHDAY", cx, 36 + iy, 11, UI.gold, { align: "center", weight: 700 });
+    wordmark(ctx, cx, 92 + iy, "KARI!", "", clamp(w * 0.13, 34, 62));
     const mins = Math.floor(this.finishElapsed / 60);
     const secs = Math.floor(this.finishElapsed % 60);
     const round = `${mins}:${secs.toString().padStart(2, "0")}`;
@@ -2648,7 +2861,7 @@ export class Game {
       ctx,
       `Gathered by ${this.clockLabelAt(this.finishClock)}  ·  ${round} round`,
       cx,
-      122,
+      122 + iy,
       11,
       "rgba(255,240,214,0.85)",
       { align: "center", weight: 600 },
@@ -2657,7 +2870,7 @@ export class Game {
       ctx,
       `7 cats  ·  9 birds  ·  Belma  ·  ${this.pets} pets given`,
       cx,
-      140,
+      140 + iy,
       10,
       "rgba(255,240,214,0.62)",
       { align: "center", weight: 500 },
@@ -2666,12 +2879,12 @@ export class Game {
       ctx,
       this.best > 0 ? `Best round: ${Math.floor(this.best / 60)}:${(this.best % 60).toString().padStart(2, "0")}` : "",
       cx,
-      158,
+      158 + iy,
       10,
       "rgba(232,196,107,0.75)",
       { align: "center", weight: 600 },
     );
-    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175, 8.5, "rgba(255,240,214,0.45)", {
+    text(ctx, "NOVEMBER 2 · MAPLEWOOD COTTAGE", cx, 175 + iy, 8.5, "rgba(255,240,214,0.45)", {
       align: "center",
       weight: 600,
     });
@@ -2795,7 +3008,7 @@ export class Game {
           f.hold = 0;
           this.audio.fanfare();
           this.addHearts(this.kari.x, this.kari.y - 90, 14);
-          this.toastNow("Now blow them all out!", 3);
+          this.notify("Now blow them all out!", "milestone");
         }
       } else {
         f.hold = Math.max(0, f.hold - dt * 2.5);
@@ -2844,7 +3057,7 @@ export class Game {
       f.candles = Math.max(0, f.candles - count);
       this.audio.blow();
       this.audio.pop();
-      this.shake = 0.25;
+      if (!this.reduceMotion) this.shake = 0.25;
       this.kari.waveT = 0;
       const st = this.finaleStage();
       const hx = st.cx - 118 * st.s + 12 * st.s;
@@ -2891,10 +3104,10 @@ export class Game {
         f.phase = "cheer";
         f.cheerT = 0;
         this.audio.fanfare();
-        this.toastNow("Forty-one candles. Zero left. Wish granted.", 5);
+        this.notify("Forty-one candles. Zero left. Wish granted.", "milestone");
         for (let i = 0; i < 80; i++) this.addConfetti(this.w / 2, this.h * 0.2, 1, true);
         for (let i = 0; i < 6; i++) this.launchFirework();
-        if (navigator.vibrate) navigator.vibrate([20, 40, 20, 40, 40]);
+        this.buzz([20, 40, 20, 40, 40]);
       }
     }
   }
@@ -3221,9 +3434,25 @@ export class Game {
     const h = this.h;
     const b = this.blowBtn();
 
-    drawPill(ctx, w / 2 - 96, 14, 192, 34, "rgba(43,29,22,0.7)");
-    iconCake(ctx, w / 2 - 74, 31, 10, UI.gold);
-    text(ctx, `${f.candles} CANDLES LEFT`, w / 2 - 54, 31, 11, UI.cream, { weight: 700 });
+    const iy = this.inset.top;
+    const s = this.hud;
+    const label = `${f.candles} CANDLES LEFT`;
+    const pw = textWidth(ctx, label, TYPE.ui * s, 700) + 70 * s;
+    drawPill(ctx, w / 2 - pw / 2, 14 + iy, pw, 40 * s, "rgba(43,29,22,0.7)");
+    iconCake(ctx, w / 2 - pw / 2 + 24 * s, 34 * s + iy, 11 * s, UI.gold);
+    text(ctx, label, w / 2 - pw / 2 + 46 * s, 34 * s + iy, TYPE.ui * s, UI.cream, { weight: 700 });
+    const lined = this.notes.active;
+    if (lined) {
+      drawNote(ctx, {
+        x: w / 2,
+        y: 14 + iy + 50 * s,
+        w: Math.min(w - 40, 420),
+        text: lined.text,
+        kind: lined.kind,
+        alpha: this.notes.alpha,
+        scale: s,
+      });
+    }
 
     if (f.phase === "wish") {
       const p = clamp(f.hold / 1.15, 0, 1);
@@ -3238,13 +3467,13 @@ export class Game {
       ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + TAU * p);
       ctx.stroke();
       ctx.restore();
-      text(ctx, "MAKE A WISH", w / 2, h - 196, 15, UI.cream, {
+      text(ctx, "MAKE A WISH", w / 2, b.y - 104, TYPE.ui * s, UI.cream, {
         align: "center",
         weight: 700,
         stroke: "rgba(40,24,16,0.7)",
         strokeWidth: 4,
       });
-      text(ctx, "hold the button", w / 2, h - 174, 10.5, "rgba(247,233,207,0.7)", {
+      text(ctx, "hold the button", w / 2, b.y - 82, TYPE.ui * s, "rgba(247,233,207,0.7)", {
         align: "center",
         weight: 600,
       });
@@ -3284,7 +3513,7 @@ export class Game {
         stroke: "rgba(60,32,22,0.75)",
         strokeWidth: 6,
       });
-      text(ctx, "forty-one candles, all at once", w / 2, h * 0.3 + 34, 12, "rgba(255,240,214,0.8)", {
+      text(ctx, "forty-one candles, all at once", w / 2, h * 0.3 + 34, TYPE.ui * s, "rgba(255,240,214,0.8)", {
         align: "center",
         weight: 600,
       });
@@ -3334,7 +3563,7 @@ export class Game {
     // clouds
     for (let i = 0; i < 4; i++) {
       const cy = h * (0.18 + i * 0.05);
-      const drift = ((t * (5 + i * 2) + i * 220) % (w + 320)) - 160;
+      const drift = this.reduceMotion ? i * 120 : ((t * (5 + i * 2) + i * 220) % (w + 320)) - 160;
       ctx.fillStyle = `rgba(255,222,190,${0.09 + i * 0.02})`;
       for (let k = 0; k < 4; k++) {
         ell(ctx, drift + k * 46 * s, cy + Math.sin(k) * 8, 52 * s, 14 * s);
@@ -3436,7 +3665,7 @@ export class Game {
       }
     }
 
-    const feet = h * 0.86;
+    const feet = h * 0.86 - this.inset.bottom;
     this.drawTitleCast(ctx, cx, feet, s, t);
 
     // title type
@@ -3606,6 +3835,7 @@ export class Game {
       this.hens.forEach((h) => (h.state = "cooped"));
       this.allGathered = true;
       this.clock = 18 * 60;
+      this.lightsOn = true;
       this.startFinale();
       this.dialog = null;
       this.finale.phase = "blow";
@@ -3715,6 +3945,7 @@ export class Game {
   }
 
   private addConfetti(x: number, y: number, spread = 1, screen = false) {
+    if (this.reduceMotion) return;
     const colors = ["#e8c46b", "#c4694a", "#8fa387", "#d9a0b4", "#f2e3c6", "#7f9ac0"];
     const p: P = {
       x: x + (Math.random() - 0.5) * 120 * spread,
@@ -3775,10 +4006,38 @@ export class Game {
     if (this.sparks.length > 0) this.sparks = this.sparks.filter((p) => p.life > 0);
   }
 
+  /**
+   * Wind comes in gusts rather than on a metronome: every so often a stronger
+   * push rocks the hanging signs, and the nearest one creaks if Kari is close
+   * enough to hear it. The envelope eases in and out so the boards never jump.
+   */
+  private updateWind(dt: number) {
+    if (this.mode !== "play" || this.reduceMotion) {
+      this.gust = Math.max(0, this.gust - dt * 2.5);
+      return;
+    }
+    if (this.gustT > 0) {
+      this.gustT -= dt;
+    } else {
+      this.gustIn -= dt;
+      if (this.gustIn <= 0) {
+        this.gustT = 1.6 + Math.random() * 1.6;
+        this.gustIn = 9 + Math.random() * 14;
+        let near = Infinity;
+        for (const s of W.SIGNS) {
+          near = Math.min(near, Math.hypot(this.kari.x - (s.x + s.w / 2), this.kari.y - s.y));
+        }
+        if (near < 460) this.audio.creak(clamp(1 - near / 520, 0.35, 1));
+      }
+    }
+    const target = this.gustT > 0 ? 1 : 0;
+    this.gust += (target - this.gust) * Math.min(1, dt * (target > 0 ? 5.5 : 2.2));
+  }
+
   private updateAmbient(dt: number) {
     if (this.mode !== "play") return;
     this.leafT -= dt;
-    if (this.leafT <= 0) {
+    if (this.leafT <= 0 && !this.reduceMotion) {
       this.leafT = 0.45 + Math.random() * 0.65;
       const spanW = this.w / this.cam.zoom;
       const spanH = this.h / this.cam.zoom;
@@ -3806,7 +4065,7 @@ export class Game {
     }
 
     const evening = clamp((this.clock - (16 * 60 + 50)) / 95, 0, 1);
-    if (evening > 0.3 && this.parts.filter((p) => p.kind === "spark").length < 24 && Math.random() < 0.25) {
+    if (!this.reduceMotion && evening > 0.3 && this.parts.filter((p) => p.kind === "spark").length < 24 && Math.random() < 0.25) {
       this.pushP({
         x: this.cam.x + (Math.random() - 0.5) * (this.w / this.cam.zoom),
         y: this.cam.y + (Math.random() - 0.5) * (this.h / this.cam.zoom),

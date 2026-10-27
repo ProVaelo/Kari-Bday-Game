@@ -463,16 +463,36 @@ export function buildWorldBase(): HTMLCanvasElement {
   ctx.scale(S, S);
   const rnd = mulberry32(4112);
 
+  // Vegetation has its own stream so the building textures keep the exact
+  // random sequence they were painted with, even though the draw order now
+  // depends on where each plant stands.
+  const rndVeg = mulberry32(7717);
+
   drawGround(ctx, rnd);
   drawPaths(ctx, rnd);
   drawPond(ctx, rnd);
   drawGarden(ctx, rnd);
+  drawTreeLine(ctx, rndVeg);
+  for (const v of VEGETATION) if (isBehindBuilding(v)) drawVeg(ctx, v, rndVeg);
   drawHouse(ctx, rnd);
   drawBarn(ctx, rnd);
   drawCoop(ctx, rnd);
+  drawSignMounts(ctx);
   drawFences(ctx, rnd);
-  drawTrees(ctx, rnd);
+  for (const v of VEGETATION) if (!isBehindBuilding(v)) drawVeg(ctx, v, rndVeg);
   drawDetails(ctx, rnd);
+
+  if (import.meta.env.DEV) {
+    for (const v of VEGETATION) {
+      for (const b of BUILDING_RECTS) {
+        if (v.x > b.x - 8 && v.x < b.x + b.w + 8 && v.y > b.y && v.y < b.y + b.h) {
+          console.warn(
+            `world.ts: ${v.kind} at ${v.x},${v.y} stands inside a building footprint — move it clear so foliage never paints over a wall`,
+          );
+        }
+      }
+    }
+  }
 
   return c;
 }
@@ -1708,27 +1728,6 @@ function drawBarn(ctx: Ctx, rnd: () => number) {
   ctx.fillStyle = lg;
   ctx.fillRect(dx - 6, dy - 6, dw + 12, 15);
 
-  // hand-painted sign
-  ctx.fillStyle = "rgba(30,18,12,0.34)";
-  rrect(ctx, x + 234, y + 123, 118, 24, 3);
-  ctx.fill();
-  const sg = ctx.createLinearGradient(0, y + 120, 0, y + 144);
-  sg.addColorStop(0, "#f9efda");
-  sg.addColorStop(1, "#e2d3b2");
-  ctx.fillStyle = sg;
-  rrect(ctx, x + 232, y + 120, 118, 24, 3);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(122,86,52,0.4)";
-  ctx.lineWidth = 1;
-  rrect(ctx, x + 234.5, y + 122.5, 113, 19, 2);
-  ctx.stroke();
-  ctx.save();
-  ctx.fillStyle = "#5f3226";
-  ctx.textAlign = "center";
-  ctx.font = "600 11px Fraunces, Georgia, serif";
-  ctx.fillText("THE BARN", x + 291, y + 137);
-  ctx.restore();
-
   // side hay door
   ctx.fillStyle = "rgba(30,18,12,0.3)";
   rrect(ctx, x + 42, y + 178, 74, 88, 3);
@@ -1995,27 +1994,6 @@ function drawCoop(ctx: Ctx, rnd: () => number) {
   rampPath();
   ctx.stroke();
 
-  // sign over the door
-  ctx.fillStyle = "rgba(30,18,12,0.32)";
-  rrect(ctx, x + 98, y + 88, 82, 26, 4);
-  ctx.fill();
-  const csg = ctx.createLinearGradient(0, y + 86, 0, y + 112);
-  csg.addColorStop(0, "#f9efda");
-  csg.addColorStop(1, "#e0d1ae");
-  ctx.fillStyle = csg;
-  rrect(ctx, x + 96, y + 86, 82, 26, 4);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(122,86,52,0.4)";
-  ctx.lineWidth = 1;
-  rrect(ctx, x + 98.5, y + 88.5, 77, 21, 3);
-  ctx.stroke();
-  ctx.save();
-  ctx.fillStyle = "#5c4326";
-  ctx.textAlign = "center";
-  ctx.font = "600 11px Fraunces, Georgia, serif";
-  ctx.fillText("9 BIRDS", x + 137, y + 103);
-  ctx.restore();
-
   // feeder: a shallow pan of scratch
   softShadow(ctx, 1561, 1305, 20, 7, 0.24);
   const fpan = ctx.createLinearGradient(0, 1292, 0, 1307);
@@ -2103,6 +2081,238 @@ function drawCoop(ctx: Ctx, rnd: () => number) {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Hanging signs: the boards swing, the ironwork does not.             */
+/* ------------------------------------------------------------------ */
+
+export type HangingSign = {
+  text: string;
+  /** board's top-left corner at rest, in world space */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** type size inside the board */
+  size: number;
+  /** radians of swing either side of level */
+  sway: number;
+  phase: number;
+  /**
+   * Where the chains hang from. The barn has flat siding above its doors, so
+   * the board swings from a batten. The coop's roof curves away to within a
+   * few pixels of the board at its corners, so that board hangs from a clamp
+   * over the ridge and its chains splay out to the corners.
+   */
+  mount: "batten" | "ridge";
+};
+
+export const SIGNS: HangingSign[] = [
+  {
+    text: "KARI'S KABIN",
+    x: BARN.x + 232,
+    // low enough that the batten clears the barn window above the doors
+    y: BARN.y + 142,
+    w: 118,
+    h: 24,
+    size: 11,
+    sway: 0.016,
+    phase: 0.4,
+    mount: "batten",
+  },
+  {
+    text: "CLUCKS CARLTON",
+    x: HENHOUSE.x + 53,
+    y: HENHOUSE.y + 26,
+    w: 112,
+    h: 22,
+    size: 10,
+    sway: 0.03,
+    phase: 2.1,
+    mount: "ridge",
+  },
+];
+
+const SIGN_EYE = 14; // each chain's inset from the board's edge, along the top
+
+/** Chain tops in world space, for a sign whose board runs x..x+w at y. */
+function signAnchors(s: HangingSign) {
+  const px = s.x + s.w / 2;
+  if (s.mount === "batten") {
+    return { px, py: s.y, top: s.w / 2 - SIGN_EYE, corner: s.w / 2 - SIGN_EYE, ay: s.y - 19 };
+  }
+  // a narrow clamp over the ridge, with the chains splaying out to the corners
+  return { px, py: s.y, top: 18, corner: s.w / 2 - SIGN_EYE, ay: s.y - 11 };
+}
+
+/** Battens, clamps and eye bolts, baked in with the rest of the hardware. */
+function signMount(ctx: Ctx, s: HangingSign) {
+  const { px, ay } = signAnchors(s);
+  const eye = signAnchors(s).top;
+  ctx.save();
+  if (s.mount === "batten") {
+    const top = ay - 7;
+    ctx.fillStyle = "rgba(28,18,10,0.26)";
+    rrect(ctx, s.x - 4, top + 3, s.w + 8, 7, 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, top, 0, top + 7);
+    g.addColorStop(0, "#b58a58");
+    g.addColorStop(0.42, "#8f663c");
+    g.addColorStop(1, "#6d4c2b");
+    ctx.fillStyle = g;
+    rrect(ctx, s.x - 6, top, s.w + 12, 7, 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255,236,196,0.24)";
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(s.x - 4, top + 1.5);
+    ctx.lineTo(s.x + s.w + 4, top + 1.5);
+    ctx.stroke();
+  } else {
+    // iron clamp straddling the ridge
+    ctx.fillStyle = "rgba(28,18,10,0.3)";
+    rrect(ctx, px - 23, ay - 10, 48, 8, 2);
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, ay - 11, 0, ay - 3);
+    g.addColorStop(0, "#5d564c");
+    g.addColorStop(0.5, "#464038");
+    g.addColorStop(1, "#332e28");
+    ctx.fillStyle = g;
+    rrect(ctx, px - 24, ay - 11, 48, 8, 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(236,224,200,0.22)";
+    ctx.fillRect(px - 21, ay - 10, 42, 1.2);
+  }
+  for (const ex of [px - eye, px + eye]) {
+    ctx.fillStyle = "#3f3a33";
+    ctx.beginPath();
+    ctx.arc(ex, ay, 2.6, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = "rgba(240,226,200,0.35)";
+    ctx.beginPath();
+    ctx.arc(ex - 0.8, ay - 0.8, 1, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawSignMounts(ctx: Ctx) {
+  for (const s of SIGNS) signMount(ctx, s);
+}
+
+function signBoard(ctx: Ctx, s: HangingSign) {
+  ctx.save();
+  ctx.fillStyle = "rgba(30,18,12,0.34)";
+  rrect(ctx, -s.w / 2 + 2, 3.5, s.w, s.h, 3);
+  ctx.fill();
+  const g = ctx.createLinearGradient(0, 0, 0, s.h);
+  g.addColorStop(0, "#f9efda");
+  g.addColorStop(1, "#e0d1ae");
+  ctx.fillStyle = g;
+  rrect(ctx, -s.w / 2, 0, s.w, s.h, 3);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(122,86,52,0.42)";
+  ctx.lineWidth = 1;
+  rrect(ctx, -s.w / 2 + 2.5, 2.5, s.w - 5, s.h - 5, 2);
+  ctx.stroke();
+  ctx.fillStyle = "#5b3a25";
+  ctx.font = `600 ${s.size}px Fraunces, Georgia, serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(s.text, 0, s.h / 2 + 1);
+  ctx.restore();
+}
+
+/**
+ * Painted every frame instead of into the world cache so the boards can swing
+ * on their chains. `calm` drops to 0 when reduced motion is on; `wind` is the
+ * 0..1 gust envelope, which widens the swing and adds a faster rattle.
+ */
+/**
+ * Six o'clock: the porch lanterns come on. Drawn live rather than baked,
+ * because they are a state the round earns rather than part of the homestead.
+ */
+export function drawPorchLanterns(ctx: Ctx, t: number, motion: number) {
+  for (const [px, i] of [
+    [104, 0],
+    [592, 1],
+  ] as Array<[number, number]>) {
+    const x = px + Math.sin(t * 1.1 + i * 2.1) * 1.8 * motion;
+    const cy = 402;
+    // the pool of light on the siding behind it
+    const glow = ctx.createRadialGradient(x, cy, 4, x, cy, 104);
+    glow.addColorStop(0, "rgba(255,214,138,0.42)");
+    glow.addColorStop(0.45, "rgba(255,188,108,0.16)");
+    glow.addColorStop(1, "rgba(255,170,90,0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, cy, 104, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+
+    // hook, cap, glass, base
+    ctx.save();
+    ctx.strokeStyle = "rgba(52,36,26,0.85)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, 382);
+    ctx.lineTo(x, 390);
+    ctx.stroke();
+    ctx.fillStyle = "#433025";
+    rrect(ctx, x - 13, 388, 26, 7, 3);
+    ctx.fill();
+    rrect(ctx, x - 11, 416, 22, 6, 2.5);
+    ctx.fill();
+    const glass = ctx.createLinearGradient(0, 395, 0, 418);
+    glass.addColorStop(0, "rgba(255,236,182,0.95)");
+    glass.addColorStop(0.5, "rgba(255,208,124,0.9)");
+    glass.addColorStop(1, "rgba(226,150,72,0.85)");
+    ctx.fillStyle = glass;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, 395);
+    ctx.lineTo(x + 10, 395);
+    ctx.lineTo(x + 8, 417);
+    ctx.lineTo(x - 8, 417);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(70,48,34,0.7)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#fff6d8";
+    ell(ctx, x, 406, 2.6, 5.4 + Math.sin(t * 6 + i) * 0.6);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export function drawHangingSigns(ctx: Ctx, t: number, calm = 1, wind = 0) {
+  for (const s of SIGNS) {
+    const swing = Math.sin(t * 0.8 + s.phase) * (1 + wind * 2.2);
+    const rattle = Math.sin(t * 3.3 + s.phase * 1.7) * 0.55 * wind;
+    const a = (swing + rattle) * s.sway * calm;
+    const { px, py, top, corner, ay } = signAnchors(s);
+    const cos = Math.cos(a);
+    const sin = Math.sin(a);
+    ctx.save();
+    ctx.strokeStyle = "#403a33";
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = "round";
+    ctx.setLineDash([2.4, 1.5]);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(px + side * top, ay);
+      ctx.lineTo(px + side * corner * cos, py + side * corner * sin);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.translate(px, py);
+    ctx.rotate(a);
+    signBoard(ctx, s);
+    ctx.restore();
+  }
+}
+
 function drawFences(ctx: Ctx, rnd: () => number) {
   // perimeter rail fence
   const top = 34;
@@ -2127,14 +2337,25 @@ function drawFences(ctx: Ctx, rnd: () => number) {
   for (let py = PADDOCK.y; py <= PADDOCK.y + PADDOCK.h; py += 38) {
     paddockPosts.push([PADDOCK.x, py], [PADDOCK.x + PADDOCK.w, py]);
   }
-  // skip posts in the gate gap
+  // The coop's hen door opens onto the paddock's north line, so that side
+  // gets a gateway in front of the ramp instead of rails running across it.
+  // The gap spans the two posts nearest the doorway, so the rails end on a
+  // standing post rather than in mid-air.
+  const doorFrom = HENHOUSE.x + 22;
+  const doorTo = HENHOUSE.x + 96;
+  const northXs = paddockPosts.filter(([, py]) => py === PADDOCK.y).map(([px]) => px);
+  const gapA = Math.max(...northXs.filter((px) => px < doorFrom));
+  const gapB = Math.min(...northXs.filter((px) => px > doorTo));
+  // skip posts in the gate gap and in the coop gateway
   for (const [px, py] of paddockPosts) {
     if (px < PADDOCK.x + 20 && py > GATE.y && py < GATE.y + GATE.h) continue;
+    if (py === PADDOCK.y && px > gapA && px < gapB) continue;
     fencePost(ctx, px, py + 1, 9, 7.5, px * 1.3 + py * 0.7);
   }
-  // paddock rails, west side split by the gate
+  // paddock rails, west side split by the gate, north side by the coop gateway
   for (const off of [-4.5, 6.5]) {
-    fenceRail(ctx, PADDOCK.x, PADDOCK.y + off, PADDOCK.x + PADDOCK.w, PADDOCK.y + off, 7, 521 + off);
+    fenceRail(ctx, PADDOCK.x, PADDOCK.y + off, gapA, PADDOCK.y + off, 7, 521 + off);
+    fenceRail(ctx, gapB, PADDOCK.y + off, PADDOCK.x + PADDOCK.w, PADDOCK.y + off, 7, 571 + off);
     fenceRail(
       ctx,
       PADDOCK.x,
@@ -2282,30 +2503,65 @@ function bush(ctx: Ctx, x: number, y: number, s: number, rnd: () => number) {
   }
 }
 
-function drawTrees(ctx: Ctx, rnd: () => number) {
-  const autumn = ["#c7793d", "#d99a46", "#b06a34", "#e0b155", "#9a8340"];
-  tree(ctx, 762, 216, 1.15, autumn, rnd);
-  tree(ctx, 1524, 252, 0.95, ["#d99a46", "#e0b155", "#c7793d", "#b0863a"], rnd);
-  tree(ctx, 1878, 684, 1.05, ["#b06a34", "#c7793d", "#a8622f", "#9a8340"], rnd);
-  tree(ctx, 1038, 1424, 0.9, ["#d99a46", "#c7793d", "#e0b155"], rnd);
-  // oak with swing
-  {
-    const { x, y } = OAK;
-    tree(ctx, x, y, 1.3, ["#d99a46", "#c7793d", "#b0863a", "#e0b155"], rnd);
-    // rope swing
-    ctx.strokeStyle = "#9a7a52";
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(x - 62, y - 108);
-    ctx.lineTo(x - 54, y - 24);
-    ctx.moveTo(x - 42, y - 108);
-    ctx.lineTo(x - 38, y - 26);
-    ctx.stroke();
-    ctx.fillStyle = "#8a6845";
-    rrect(ctx, x - 60, y - 28, 30, 8, 3);
-    ctx.fill();
+/**
+ * Standing scenery is data, not a fixed call order, so it can be painted in
+ * front of or behind the buildings it shares space with. Anything standing
+ * inside a building footprint is drawn before that building; everything else
+ * is drawn after, on top. Keep origins outside the building rects (the dev
+ * build warns when one is not).
+ */
+type Veg =
+  | { kind: "tree"; x: number; y: number; s: number; palette: string[]; swing?: boolean }
+  | { kind: "bush"; x: number; y: number; s: number };
+
+const BUILDING_RECTS: Rect[] = [HOUSE, BARN, HENHOUSE];
+
+const VEGETATION: Veg[] = [
+  { kind: "tree", x: 762, y: 216, s: 1.15, palette: ["#c7793d", "#d99a46", "#b06a34", "#e0b155", "#9a8340"] },
+  { kind: "tree", x: 1524, y: 252, s: 0.95, palette: ["#d99a46", "#e0b155", "#c7793d", "#b0863a"] },
+  { kind: "tree", x: 1878, y: 684, s: 1.05, palette: ["#b06a34", "#c7793d", "#a8622f", "#9a8340"] },
+  { kind: "tree", x: 1038, y: 1424, s: 0.9, palette: ["#d99a46", "#c7793d", "#e0b155"] },
+  { kind: "tree", x: OAK.x, y: OAK.y, s: 1.3, palette: ["#d99a46", "#c7793d", "#b0863a", "#e0b155"], swing: true },
+  { kind: "bush", x: 700, y: 1000, s: 1.1 },
+  { kind: "bush", x: 1190, y: 470, s: 0.9 },
+  // was 1420,1100 — inside the barn, so its leaves painted over the doors
+  { kind: "bush", x: 1226, y: 1146, s: 0.8 },
+  { kind: "bush", x: 960, y: 420, s: 0.75 },
+  { kind: "bush", x: 300, y: 1010, s: 0.8 },
+  { kind: "bush", x: 1740, y: 480, s: 1 },
+  { kind: "bush", x: 520, y: 1120, s: 0.7 },
+];
+
+function isBehindBuilding(v: Veg) {
+  return BUILDING_RECTS.some(
+    (b) => v.x > b.x - 20 && v.x < b.x + b.w + 20 && v.y >= b.y && v.y < b.y + b.h,
+  );
+}
+
+function drawVeg(ctx: Ctx, v: Veg, rnd: () => number) {
+  if (v.kind === "bush") {
+    bush(ctx, v.x, v.y, v.s, rnd);
+    return;
   }
-  // far tree line at edges
+  tree(ctx, v.x, v.y, v.s, v.palette, rnd);
+  if (!v.swing) return;
+  // rope swing on the oak
+  const { x, y } = v;
+  ctx.strokeStyle = "#9a7a52";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(x - 62, y - 108);
+  ctx.lineTo(x - 54, y - 24);
+  ctx.moveTo(x - 42, y - 108);
+  ctx.lineTo(x - 38, y - 26);
+  ctx.stroke();
+  ctx.fillStyle = "#8a6845";
+  rrect(ctx, x - 60, y - 28, 30, 8, 3);
+  ctx.fill();
+}
+
+/** Distant treeline at the world edges — background, drawn before buildings. */
+function drawTreeLine(ctx: Ctx, rnd: () => number) {
   for (let i = 0; i < 26; i++) {
     const onLeft = i % 2 === 0;
     const x = onLeft ? 24 + rnd() * 46 : WORLD_W - 26 - rnd() * 46;
@@ -2314,13 +2570,6 @@ function drawTrees(ctx: Ctx, rnd: () => number) {
     blob(ctx, x, y, 20 + rnd() * 26, 0.3, rnd() * 5);
     ctx.fill();
   }
-  bush(ctx, 700, 1000, 1.1, rnd);
-  bush(ctx, 1190, 470, 0.9, rnd);
-  bush(ctx, 1420, 1100, 0.8, rnd);
-  bush(ctx, 960, 420, 0.75, rnd);
-  bush(ctx, 300, 1010, 0.8, rnd);
-  bush(ctx, 1740, 480, 1, rnd);
-  bush(ctx, 520, 1120, 0.7, rnd);
 }
 
 function drawDetails(ctx: Ctx, rnd: () => number) {

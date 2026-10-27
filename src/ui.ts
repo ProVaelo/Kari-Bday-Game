@@ -1,5 +1,5 @@
 /** Reusable HUD pieces: pills, round touch buttons, dialogue box, icons. */
-import { type Ctx, TAU, ell, flame, rrect, rgba, text, wrapText } from "./paint";
+import { type Ctx, TAU, clamp, ell, flame, rrect, rgba, text, wrapText } from "./paint";
 
 export const UI = {
   ink: "#2a1a14",
@@ -57,7 +57,7 @@ export function drawRoundButton(ctx: Ctx, b: Btn) {
   ctx.beginPath();
   ctx.arc(0, 0, b.r - 4, Math.PI * 1.1, Math.PI * 1.9);
   ctx.stroke();
-  b.icon(ctx, 0, -2, b.r * 0.52, b.primary ? "#fdf1dd" : UI.ink);
+  b.icon(ctx, 0, b.label ? -b.r * 0.16 : -2, b.r * (b.label ? 0.44 : 0.52), b.primary ? "#fdf1dd" : UI.ink);
   if (b.cooldown && b.cooldown > 0) {
     ctx.strokeStyle = "rgba(42,26,20,0.6)";
     ctx.lineWidth = 3;
@@ -67,62 +67,14 @@ export function drawRoundButton(ctx: Ctx, b: Btn) {
   }
   ctx.restore();
 
+  // The verb lives inside the button: no uppercase pill hanging underneath it.
   if (b.label) {
-    const ly = b.y + b.r + 16;
-    ctx.save();
-    ctx.font = '700 11px ui-rounded, "Trebuchet MS", sans-serif';
-    const w = ctx.measureText(b.label.toUpperCase()).width;
-    ctx.fillStyle = "rgba(30,18,12,0.55)";
-    rrect(ctx, b.x - w / 2 - 7, ly - 9, w + 14, 18, 9);
-    ctx.fill();
-    text(ctx, b.label.toUpperCase(), b.x, ly, 11, UI.cream, { align: "center", weight: 700, alpha });
-    ctx.restore();
+    text(ctx, b.label, b.x, b.y + b.r * 0.58, clamp(b.r * 0.3, 17, 22), b.primary ? "#fdf1dd" : UI.ink, {
+      align: "center",
+      weight: 700,
+      alpha,
+    });
   }
-}
-
-export function drawJoystick(ctx: Ctx, cx: number, cy: number, dx: number, dy: number, active: boolean) {
-  ctx.save();
-  ctx.globalAlpha = active ? 0.9 : 0.55;
-  ctx.fillStyle = "rgba(30,20,14,0.32)";
-  ctx.beginPath();
-  ctx.arc(cx, cy, 58, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(247,233,207,0.5)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.strokeStyle = "rgba(247,233,207,0.18)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 40, 0, TAU);
-  ctx.stroke();
-
-  const kx = cx + dx * 40;
-  const ky = cy + dy * 40;
-  const g = ctx.createRadialGradient(kx - 6, ky - 8, 2, kx, ky, 26);
-  g.addColorStop(0, "rgba(253,243,222,0.98)");
-  g.addColorStop(1, "rgba(214,190,152,0.95)");
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(kx, ky, 26, 0, TAU);
-  ctx.fill();
-  ctx.strokeStyle = "rgba(60,40,30,0.4)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  // paw print on the stick
-  ctx.fillStyle = "rgba(80,56,40,0.55)";
-  ell(ctx, kx, ky + 4, 7, 6);
-  ctx.fill();
-  for (const [ox, oy] of [
-    [-8, -5],
-    [-3, -9],
-    [3, -9],
-    [8, -4],
-  ] as Array<[number, number]>) {
-    ctx.beginPath();
-    ctx.arc(kx + ox, ky + oy, 2, 0, TAU);
-    ctx.fill();
-  }
-  ctx.restore();
 }
 
 export function drawPill(ctx: Ctx, x: number, y: number, w: number, h: number, fill = UI.panel) {
@@ -147,7 +99,7 @@ export function drawDialogue(
   pulse: number,
 ) {
   const pad = Math.max(14, Math.min(28, w * 0.04));
-  const boxH = Math.min(196, 118 + Math.max(0, (w < 420 ? 26 : 0)));
+  const boxH = Math.min(232, 168 + (w < 420 ? 14 : 0));
   const bx = pad;
   const by = h - boxH - pad;
   const bw = w - pad * 2;
@@ -187,30 +139,29 @@ export function drawDialogue(
 
   const tx = px + pr + 18;
   const tw = bx + bw - 24 - tx;
-  text(ctx, speaker.toUpperCase(), tx, by + 24, 11, UI.gold, { weight: 700 });
-  const lines = wrapText(ctx, body, tw, 15, 500);
+  text(ctx, speaker.toUpperCase(), tx, by + 26, 17, UI.gold, { weight: 700 });
+  const lines = wrapText(ctx, body, tw, 17, 500);
   const visible = body.slice(0, Math.max(0, Math.floor(shown)));
-  const visLines = wrapText(ctx, visible, tw, 15, 500);
-  let ly = by + 46;
+  const visLines = wrapText(ctx, visible, tw, 17, 500);
+  let ly = by + 54;
   for (let i = 0; i < lines.length; i++) {
-    text(ctx, visLines[i] ?? "", tx, ly, 15, UI.cream, { weight: 500 });
-    ly += 21;
+    text(ctx, visLines[i] ?? "", tx, ly, 17, UI.cream, { weight: 500 });
+    ly += 25;
   }
   if (visible.length >= body.length) {
     const bob = Math.sin(pulse * 5) * 2;
-    text(ctx, "tap to continue", bx + bw - 20, by + boxH - 16 + bob, 10, "rgba(247,233,207,0.6)", {
+    text(ctx, "tap", bx + bw - 28, by + boxH - 22 + bob, 17, "rgba(247,233,207,0.7)", {
       align: "right",
-      weight: 600,
+      weight: 700,
     });
-    // little chevron
-    ctx.strokeStyle = "rgba(247,233,207,0.7)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(247,233,207,0.75)";
+    ctx.lineWidth = 2.4;
     const ax = bx + bw - 12;
-    const ay = by + boxH - 16 + bob;
+    const ay = by + boxH - 22 + bob;
     ctx.beginPath();
-    ctx.moveTo(ax - 6, ay - 6);
+    ctx.moveTo(ax - 7, ay - 7);
     ctx.lineTo(ax, ay - 1);
-    ctx.lineTo(ax - 6, ay + 4);
+    ctx.lineTo(ax - 7, ay + 5);
     ctx.stroke();
   }
   ctx.restore();
