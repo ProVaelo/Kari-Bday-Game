@@ -341,15 +341,33 @@ Palette: cream on cocoa glass, gold accents, rust primary, sage secondary.
 
 A tiny WebAudio synth, no files:
 
-- **Music:** 8-bar 3/4 waltz at ~83 BPM, music-box triangle melody over
-  Cmaj7–Am7–Fmaj7–G pads, upright bass on beat one, brushed shaker on three,
-  feedback delay for air. Fades in only after the first tap.
+- **The score is five stems** on their own faders. 8-bar 3/4 waltz at ~83 BPM
+  (0.72 s per beat), Cmaj7–Am7–Fmaj7–G, upright bass on beat one, brushed shaker
+  on three, feedback delay for air. Pad and shaker from the first tap; the
+  music-box melody arrives with the first find; a counter-melody an octave down
+  enters past half the round; a drone opens under the finale. Every change is a
+  1.2 s ramp, never a switch — the tune is the same tune, the arrangement just
+  fills in.
+- **Ambience bed**, always under the world: the noise buffer looped and
+  low-passed at 380 Hz for wind (0.018–0.048 gain, moved by the same gusts the
+  signs swing in), birdsong every 6–14 s panned off centre and thinning as the
+  light goes, pond frogs once dusk passes and Kari is near the water, and the
+  flock muttering behind the gate, panned toward the coop and louder the closer
+  she gets. Ambience bypasses the ducking stage, so a line never silences the
+  farm.
+- **Ducking:** the score steps back 6 dB under a line of dialogue, a discovery
+  motif or a fanfare, and releases over 250 ms; a second call extends the hold
+  instead of stacking on it.
+- **The reprise:** the end card stops the loop, lets the delay tail ring out,
+  then plays the melody alone at 0.92 s per beat — the same tune, changed
+  meaning. "One more year" brings the waltz back at the top of its phrase.
 - **SFX:** meow (two-stage glide + vibrato), purr, cluck, feather flap, bark,
   pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, a breath intake
   and a candle puff, a wooden tick under the count, firework crackle, fanfare.
 - **Motifs:** sixteen five-note discovery melodies over C major pentatonic, one
   per character, so a find has a name before you have read it.
-- **Mix:** master 0.55, music 0.30, SFX 0.85; mute persists in localStorage.
+- **Mix:** master 0.55, music 0.30, SFX 0.85, ambience bus 0.6; mute persists in
+  localStorage.
 
 ---
 

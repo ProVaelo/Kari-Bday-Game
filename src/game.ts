@@ -802,6 +802,7 @@ export class Game {
     this.updateAmbient(dt);
     this.updateWind(dt);
     this.updateSparks(dt);
+    if (this.mode !== "title") this.updateScore(dt);
 
     if (this.dialog) {
       this.dialog.shown = Math.min(this.dialog.lines[this.dialog.i].text.length, this.dialog.shown + dt * 46);
@@ -1203,6 +1204,8 @@ export class Game {
   private say(lines: Line[], onDone?: () => void) {
     this.dialog = { lines, i: 0, shown: 0, onDone };
     this.albumOpen = false;
+    // a line steps on the score, not the other way round
+    this.audio.duck(800 + lines.length * 900);
   }
 
   /** One line of news: queued, so nothing important is ever talked over. */
@@ -1293,6 +1296,7 @@ export class Game {
     this.mode = "play";
     this.cam.x = W.PORCH.x + 240;
     this.cam.y = 466;
+    this.audio.waltz(0.8);
     this.audio.meow(1.12);
     this.say(
       [
@@ -1312,6 +1316,7 @@ export class Game {
     this.cam.x = W.START.x;
     this.cam.y = W.START.y - 30;
     this.notify("One more birthday. Everyone is loose again!", "milestone");
+    this.audio.waltz(0.2);
     this.audio.join();
   }
 
@@ -3055,6 +3060,8 @@ export class Game {
       }
     }
     this.audio.fanfare();
+    // the tail rings out first, then the tune comes back alone and slower
+    this.audio.reprise(1.9);
     this.fireworkT = 0;
     for (let i = 0; i < 50; i++) this.addConfetti(this.w / 2, this.h * 0.25, 1, true);
   }
@@ -4649,6 +4656,40 @@ export class Game {
       if (p.kind === "leaf") p.x += Math.sin(p.life * 2 + p.rot) * 6 * dt;
     }
     if (this.sparks.length > 0) this.sparks = this.sparks.filter((p) => p.life > 0);
+  }
+
+  private scoreT = 0;
+
+  /**
+   * The mix follows the round, and the world bed follows Kari. The melody
+   * arrives with the first find, the counter-melody past half, a drone under
+   * the finale; beneath it all the wind, birdsong, frogs at dusk and the coop
+   * muttering when she walks past the gate.
+   */
+  private updateScore(dt: number) {
+    const gathered =
+      this.cats.filter((c) => c.state === "following").length +
+      this.hens.filter((h) => h.state === "cooped").length;
+    const total = this.cats.length + this.hens.length;
+    this.audio.setStems({
+      melody: gathered > 0,
+      counter: total > 0 && gathered / total >= 0.5,
+      drone: this.mode === "finale" || this.mode === "end",
+    });
+
+    this.scoreT -= dt;
+    if (this.scoreT > 0) return;
+    this.scoreT = 0.12;
+    const evening = clamp((this.clock - (16 * 60 + 50)) / 95, 0, 1);
+    const coopX = W.HENHOUSE.x + W.HENHOUSE.w / 2;
+    const coopY = W.HENHOUSE.y + W.HENHOUSE.h / 2;
+    this.audio.updateAmbience(this.scoreT, {
+      wind: 0.5 + this.gust * 0.9,
+      dusk: evening,
+      pond: clamp(1 - Math.hypot(this.kari.x - W.POND.cx, this.kari.y - W.POND.cy) / 760, 0, 1),
+      coop: clamp(1 - Math.hypot(this.kari.x - coopX, this.kari.y - coopY) / 560, 0, 1),
+      coopPan: clamp((coopX - this.cam.x) / 420, -1, 1),
+    });
   }
 
   /**
