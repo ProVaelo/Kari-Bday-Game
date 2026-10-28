@@ -420,6 +420,9 @@ const motifStep = (key: string) => MOTIF[key] ?? 0;
 /** How long a discovery card stays on screen. */
 const FLIP_LIFE = 1.35;
 
+/** The three buses the settings sheet puts a fader on. */
+type FaderKey = "music" | "sfx" | "amb";
+
 export class Game {
   private ctx: CanvasRenderingContext2D;
   private audio: AudioKit;
@@ -438,7 +441,6 @@ export class Game {
   private gustIn = 4 + Math.random() * 6;
   /** True once the player has touched the page — gates haptics on real input. */
   private interacted = false;
-  private helpToggles: Array<{ x: number; y: number; w: number; h: number; key: "motion" | "haptics" }> = [];
   /** One chrome scale for the whole HUD, so a desktop does not look empty. */
   private hud = 1;
   /** The single notification line, plus the two that may be waiting behind it. */
@@ -526,6 +528,17 @@ export class Game {
 
   private dialog: Dialog | null = null;
   private helpOpen = false;
+  /** The settings sheet: three faders and the two switches. */
+  private settingsOpen = false;
+  private sliderDrag: FaderKey | null = null;
+  private settingRows: Array<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    key: FaderKey | "haptics" | "motion";
+    kind: "slider" | "toggle";
+  }> = [];
   private hintShown = new Set<string>();
 
   private parts: P[] = [];
@@ -603,7 +616,7 @@ export class Game {
       savedMotion === null
         ? typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches
         : savedMotion === "1";
-    this.haptics = savedHaptics !== "0";
+    this.haptics = savedHaptics !== "0" && this.hapticsSupported();
     this.resetRun();
   }
 
@@ -624,6 +637,11 @@ export class Game {
     } catch {
       /* private mode */
     }
+  }
+
+  /** Where the browser has no vibration API there is nothing to switch on. */
+  private hapticsSupported() {
+    return typeof navigator !== "undefined" && typeof navigator.vibrate === "function";
   }
 
   /** Haptics are progressive enhancement: unsupported or blocked is a no-op. */
@@ -733,6 +751,8 @@ export class Game {
     this.notes.instant = this.reduceMotion;
     this.pips = -1;
     this.albumOpen = false;
+    this.settingsOpen = false;
+    this.sliderDrag = null;
     this.albumTab = 0;
     this.albumLayout = null;
     this.albumScroll = 0;
@@ -818,7 +838,7 @@ export class Game {
       }
       return;
     }
-    if (this.helpOpen) return;
+    if (this.helpOpen || this.settingsOpen) return;
 
     if (this.mode === "play") {
       this.elapsed += dt;
@@ -862,6 +882,7 @@ export class Game {
     if (this.albumOpen) this.drawAlbumUI();
     if (this.dialog) this.drawDialogueUI();
     if (this.helpOpen) this.drawHelpOverlay();
+    if (this.settingsOpen) this.drawSettingsOverlay();
     this.drawGrainOverlay();
   }
 
@@ -896,7 +917,7 @@ export class Game {
    * the touch stick and the edge marker.
    */
   private tickChrome(dt: number) {
-    const playing = this.mode === "play" && !this.dialog && !this.helpOpen;
+    const playing = this.mode === "play" && !this.dialog && !this.helpOpen && !this.settingsOpen;
     const verb = playing && this.contextAction().enabled ? 1 : 0;
     const call = playing && this.callAvailable() ? 1 : 0;
     this.verbAppear = this.lerpChrome(this.verbAppear, verb, MOTION.quick, dt);
@@ -976,16 +997,12 @@ export class Game {
       return;
     }
     if (this.helpOpen) {
-      for (const t of this.helpToggles) {
-        if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
-          if (t.key === "motion") this.setMotion(!this.reduceMotion);
-          else this.setHaptics(!this.haptics);
-          this.audio.click();
-          return;
-        }
-      }
       this.helpOpen = false;
       this.audio.click();
+      return;
+    }
+    if (this.settingsOpen) {
+      this.settingsPointerDown(x, y);
       return;
     }
     if (this.dialog) {
@@ -1025,6 +1042,7 @@ export class Game {
         for (const chip of L.chips) {
           if (!this.hitRect(x, y, chip)) continue;
           if (chip.kind === "help") this.helpOpen = true;
+          else if (chip.kind === "settings") this.settingsOpen = true;
           else this.audio.toggleMute();
           this.audio.click();
           return;
@@ -1061,6 +1079,11 @@ export class Game {
   }
 
   pointerMove(x: number, y: number, id = 1) {
+    if (this.sliderDrag) {
+      const r = this.settingRows.find((q) => q.key === this.sliderDrag);
+      if (r) this.setSlider(r, x);
+      return;
+    }
     const drag = this.albumDrag;
     if (this.albumOpen && drag) {
       this.albumScroll = clamp(drag.start - (y - drag.y0), 0, drag.max);
@@ -1092,6 +1115,11 @@ export class Game {
 
   pointerUp(_x: number, _y: number, id = 1) {
     // the page keeps whatever the flick gave it; `update` coasts it to a stop
+    if (this.sliderDrag) {
+      // dragging is the preview; letting go is what the next round keeps
+      this.audio.setVol(this.sliderDrag, this.audio.vol(this.sliderDrag));
+      this.sliderDrag = null;
+    }
     if (this.albumDrag) this.albumDrag = null;
     if (this.joy.active && this.joy.id === id) {
       this.joy.active = false;
@@ -1124,6 +1152,10 @@ export class Game {
     }
     if (this.helpOpen) {
       if (code === "Escape" || code === "Space") this.helpOpen = false;
+      return;
+    }
+    if (this.settingsOpen) {
+      if (code === "Escape" || code === "Space") this.settingsOpen = false;
       return;
     }
     if (this.albumOpen) {
@@ -1362,7 +1394,8 @@ export class Game {
       this.stepT -= dt;
       if (this.stepT <= 0) {
         this.stepT = 0.3;
-        this.audio.step();
+        // the dust lands on the beat; the footfall arrives a hair behind it
+        this.audio.step(0.03);
         this.pushP({
           x: k.x + (Math.random() - 0.5) * 12,
           y: k.y + 1,
@@ -2075,6 +2108,7 @@ export class Game {
       this.lasagnaTaken = true;
       this.hasLasagna = true;
       this.audio.pickup();
+      this.buzz(10);
       this.addFloater(k.x, k.y - 70, "Lasagna acquired", "#ffe7b8", 16);
       this.notify("That's Garfield's favourite. He can smell it already.");
       return;
@@ -2083,6 +2117,7 @@ export class Game {
       this.wandTaken = true;
       this.hasWand = true;
       this.audio.pickup();
+      this.buzz(10);
       this.addFloater(k.x, k.y - 70, "Feather wand! ", "#ffe7b8", 16);
       this.notify("Pheoby is going to pretend she doesn't care.");
       return;
@@ -2939,6 +2974,133 @@ export class Game {
     };
   }
 
+
+  /**
+   * The settings sheet. Preferences used to be two switches at the bottom of
+   * the help card; a fader wants a row of its own, so the card went back to
+   * being rules and the mix lives here: three buses on the levels they were
+   * composed at, the two switches, and the haptics row only where the browser
+   * can actually vibrate.
+   */
+  private drawSettingsOverlay() {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const s = this.hud;
+    const hs = TYPE.ui * s;
+    const rowH = 78;
+    const togH = 52;
+    const toggles = this.hapticsSupported() ? 2 : 1;
+    const ph = 66 + rowH * 3 + togH * toggles + 34;
+    const pw = Math.min(w - 28 - this.inset.left - this.inset.right, 460);
+    const px = w / 2 - pw / 2;
+    const py = clamp(
+      h / 2 - ph / 2 + (this.inset.top - this.inset.bottom) / 2,
+      14 + this.inset.top,
+      Math.max(14 + this.inset.top, h - 14 - this.inset.bottom - ph),
+    );
+
+    ctx.save();
+    ctx.fillStyle = "rgba(20,13,9,0.78)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(247,233,207,0.97)";
+    rrect(ctx, px, py, pw, ph, 22);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(196,105,74,0.6)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    text(ctx, "SETTINGS", w / 2, py + 32, hs * 1.15, "#7a3f2b", { align: "center", weight: 700 });
+
+    const lx = px + 22;
+    const rowW = pw - 44;
+    this.settingRows = [];
+    const buses: Array<{ key: FaderKey; label: string }> = [
+      { key: "music", label: "Music" },
+      { key: "sfx", label: "Sound" },
+      { key: "amb", label: "Ambience" },
+    ];
+    let ty = py + 62;
+    for (const b of buses) {
+      const v = clamp(this.audio.vol(b.key), 0, 1);
+      text(ctx, b.label, lx, ty + hs * 0.55, hs, "#3a2318", { weight: 700 });
+      text(ctx, `${Math.round(v * 100)}%`, lx + rowW, ty + hs * 0.55, hs, "#7a3f2b", {
+        align: "right",
+        weight: 700,
+      });
+      const rail = ty + 40;
+      ctx.fillStyle = "rgba(42,26,20,0.16)";
+      rrect(ctx, lx, rail - 4, rowW, 8, 4);
+      ctx.fill();
+      ctx.fillStyle = "rgba(127,145,102,0.3)";
+      rrect(ctx, lx, rail - 4, Math.max(9, rowW * v), 8, 4);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(lx + rowW * v, rail, 11, 0, TAU);
+      ctx.fillStyle = "#fdf5e4";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(60,40,30,0.5)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // the band around the rail is the target: 44px of thumb, not 8px of line
+      this.settingRows.push({ x: lx, y: rail - 22, w: rowW, h: 44, key: b.key, kind: "slider" });
+      ty += rowH;
+    }
+
+    const switches: Array<{ key: "motion" | "haptics"; label: string; on: boolean }> = [
+      { key: "motion", label: "Reduced motion", on: this.reduceMotion },
+    ];
+    if (this.hapticsSupported()) switches.push({ key: "haptics", label: "Haptics", on: this.haptics });
+    for (const o of switches) {
+      ctx.fillStyle = o.on ? "rgba(127,145,102,0.22)" : "rgba(42,26,20,0.07)";
+      rrect(ctx, lx, ty, rowW, 44, 22);
+      ctx.fill();
+      ctx.strokeStyle = o.on ? "rgba(90,110,70,0.7)" : "rgba(42,26,20,0.22)";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      text(ctx, o.label, lx + 18, ty + 22, hs, "#3a2318", { weight: 700 });
+      ctx.fillStyle = o.on ? "#7f9166" : "rgba(60,40,30,0.3)";
+      rrect(ctx, lx + rowW - 62, ty + 11, 48, 22, 11);
+      ctx.fill();
+      ctx.fillStyle = "#fdf5e4";
+      ctx.beginPath();
+      ctx.arc(lx + rowW - (o.on ? 25 : 51), ty + 22, 8.5, 0, TAU);
+      ctx.fill();
+      this.settingRows.push({ x: lx, y: ty, w: rowW, h: togH, key: o.key, kind: "toggle" });
+      ty += togH;
+    }
+
+    text(ctx, "tap anywhere to close", w / 2, py + ph - 20, hs, "rgba(90,60,40,0.65)", {
+      align: "center",
+      weight: 600,
+    });
+    ctx.restore();
+  }
+
+  /** The sheet owns its own taps: a fader, a switch, or the way out. */
+  private settingsPointerDown(x: number, y: number) {
+    for (const r of this.settingRows) {
+      if (x < r.x - 6 || x > r.x + r.w + 6 || y < r.y || y > r.y + r.h) continue;
+      if (r.kind === "slider") {
+        this.sliderDrag = r.key as FaderKey;
+        this.setSlider(r, x);
+      } else if (r.key === "motion") {
+        this.setMotion(!this.reduceMotion);
+      } else {
+        this.setHaptics(!this.haptics);
+      }
+      this.audio.click();
+      return;
+    }
+    this.settingsOpen = false;
+    this.audio.click();
+  }
+
+  /** Tap or drag a fader: five-percent steps, previewed now, kept on release. */
+  private setSlider(r: { x: number; w: number; key: FaderKey | "haptics" | "motion" }, x: number) {
+    const v = Math.round(clamp((x - r.x) / Math.max(1, r.w), 0, 1) * 20) / 20;
+    this.audio.setVol(r.key as FaderKey, v, false);
+  }
+
   private drawHelpOverlay() {
     const ctx = this.ctx;
     const w = this.w;
@@ -2949,7 +3111,9 @@ export class Game {
     const pw = Math.min(w - 28 - this.inset.left - this.inset.right, 460);
     const px = w / 2 - pw / 2;
     const py = Math.max(20 + this.inset.top, h * 0.06);
-    const ph = clamp(h - 40 - this.inset.top - this.inset.bottom, 420, 780);
+    // the card no longer carries the switches, so it stops at the copy instead
+    // of stretching to the bottom of a tall phone
+    const ph = clamp(h - 40 - this.inset.top - this.inset.bottom, 420, 700);
     ctx.fillStyle = "rgba(247,233,207,0.97)";
     rrect(ctx, px, py, pw, ph, 22);
     ctx.fill();
@@ -2981,7 +3145,7 @@ export class Game {
     ];
     let rows = blocks.map((b) => wrapText(ctx, b.text, textW, hs, b.weight));
     const startY = py + 58;
-    const reserved = 152; // the two toggles, the close line and their margins
+    const reserved = 92; // the close line and its margin
     const heightOf = () => rows.reduce((n, r) => n + r.length * leading + 3, 0);
     let leading = hs + 6;
     if (startY + heightOf() > py + ph - reserved) {
@@ -2999,37 +3163,6 @@ export class Game {
         ly += leading;
       }
       ly += 3;
-    });
-
-    // the two preferences worth reaching mid-round
-    // full-width rows: a 17px label and a switch do not share half a card
-    this.helpToggles = [];
-    const tw = pw - 44;
-    const ty = py + ph - 140;
-    const opts: Array<{ key: "motion" | "haptics"; label: string; on: boolean }> = [
-      { key: "motion", label: "Reduced motion", on: this.reduceMotion },
-      { key: "haptics", label: "Haptics", on: this.haptics },
-    ];
-    opts.forEach((o, i) => {
-      const tx = lx;
-      const tyRow = ty + i * 52;
-      ctx.save();
-      ctx.fillStyle = o.on ? "rgba(127,145,102,0.22)" : "rgba(42,26,20,0.07)";
-      rrect(ctx, tx, tyRow, tw, 44, 22);
-      ctx.fill();
-      ctx.strokeStyle = o.on ? "rgba(90,110,70,0.7)" : "rgba(42,26,20,0.22)";
-      ctx.lineWidth = 1.4;
-      ctx.stroke();
-      text(ctx, o.label, tx + 18, tyRow + 22, hs, "#3a2318", { weight: 700 });
-      ctx.fillStyle = o.on ? "#7f9166" : "rgba(60,40,30,0.3)";
-      rrect(ctx, tx + tw - 62, tyRow + 11, 48, 22, 11);
-      ctx.fill();
-      ctx.fillStyle = "#fdf5e4";
-      ctx.beginPath();
-      ctx.arc(tx + tw - (o.on ? 25 : 51), tyRow + 22, 8.5, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-      this.helpToggles.push({ x: tx, y: tyRow, w: tw, h: 44, key: o.key });
     });
 
     text(ctx, "tap anywhere to close", w / 2, py + ph - 22, hs, "rgba(90,60,40,0.65)", {

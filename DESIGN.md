@@ -361,13 +361,21 @@ A tiny WebAudio synth, no files:
 - **The reprise:** the end card stops the loop, lets the delay tail ring out,
   then plays the melody alone at 0.92 s per beat — the same tune, changed
   meaning. "One more year" brings the waltz back at the top of its phrase.
-- **SFX:** meow (two-stage glide + vibrato), purr, cluck, feather flap, bark,
-  pspsps whistle, shoo, pickup bell, join arpeggio, coop chime, a breath intake
-  and a candle puff, a wooden tick under the count, firework crackle, fanfare.
+- **SFX:** meow (two-stage glide + vibrato), purr, feather flap, bark, pspsps
+  whistle, shoo, pickup bell, join arpeggio, coop chime, a breath intake and a
+  candle puff, a wooden tick under the count, firework crackle, fanfare.
+- **Variance:** a cluck is one of three shapes — three falling notes, a bock-bock
+  question and answer, or a rising gawk — with up to ±40 cents of pitch drift,
+  so the ninth bird home never sounds like the first. Footsteps alternate a hard
+  sole and a soft one and arrive a hair behind the dust the walk kicks up.
+- **Mix:** master 0.55; music 0.30, SFX 0.85 and ambience 0.6 as composed. The
+  settings sheet puts a fader on each of those three buses — 100% is the mix as
+  designed, and each fader scales its bus (`foc_music`, `foc_sfx`, `foc_amb`).
+  Mute stays the master switch above them (`foc_muted`). Haptics are gated twice:
+  once by the browser having `navigator.vibrate` at all (the switch only exists
+  where it does) and once by the setting (`foc_haptics`).
 - **Motifs:** sixteen five-note discovery melodies over C major pentatonic, one
   per character, so a find has a name before you have read it.
-- **Mix:** master 0.55, music 0.30, SFX 0.85, ambience bus 0.6; mute persists in
-  localStorage.
 
 ---
 
@@ -377,8 +385,9 @@ A tiny WebAudio synth, no files:
 - Five-line intro establishes the goal, the cast, and Belma's guilt.
 - First hint fires within 240 u of any wild cat; the compass always points at
   the nearest unfinished thing.
-- How to play — reached from the album's footer, or Esc — lists all seven cat
-  quirks and the hen rule in one card.
+- Help — reached from the album's footer, or Esc — lists all seven cat quirks
+  and the hen rule in one card; Settings, beside it, holds the three faders and
+  the two switches.
 - The album is the tutorial's long tail: a wild cat you have only met already
   has a card in it, which is what makes the last two worth finding.
 - No fail state, no timer pressure; the clock only changes the light, and at
@@ -397,8 +406,9 @@ A tiny WebAudio synth, no files:
 - **Collision:** circle-vs-AABB push-out plus an ellipse pond; the same routine
   serves Kari, cats, hens and Belma.
 - **Followers:** a breadcrumb trail of Kari's positions; each cat claims a slot.
-- **Persistence:** the best round time and the wish she made (`foc_best`,
-  `foc_wish`).
+- **Persistence:** the best round time, the wish she made, the three faders and
+  the two preferences (`foc_best`, `foc_wish`, `foc_music`, `foc_sfx`, `foc_amb`,
+  `foc_motion`, `foc_haptics`).
 - **PWA:** manifest, maskable icons, service worker with stale-while-revalidate
   runtime caching; fullscreen, no zoom, no scroll, haptics where supported.
 - **Build:** Vite + TypeScript strict; `npm run build`.

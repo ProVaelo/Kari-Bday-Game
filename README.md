@@ -34,8 +34,9 @@ are included, so the installed app works with no network.
 | Move | drag anywhere on the lower-left of the screen | WASD / arrow keys |
 | DO (take, pet, feed, talk, shoo) | big rust button, bottom right | Space / E / Enter |
 | CALL (pspsps — or send Belma) | round cream button | C / Q |
-| The album (both pages, help, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
-| Mute | **Sound** in the album | M |
+| The album (both pages, help, settings, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
+| Volume (music / sound / ambience) and haptics | **Settings** in the album footer | — |
+| Mute | **Sound** in the album footer | M |
 
 Tap dialogue boxes to advance. In the finale, hold the button to breathe in and
 let go to blow the candles out one at a time — all 41 of them, counted in the
@@ -112,5 +113,7 @@ system libraries Playwright expects).
   fills in as the round does (pad and shaker, melody at the first find, a
   counter-melody past half, a drone under the finale), an ambience bed (wind,
   birdsong, frogs at dusk, the coop muttering), 6 dB of ducking under dialogue
-  and fanfares, and a music-box reprise on the end card — plus 20 sounds.
+  and fanfares, and a music-box reprise on the end card — plus 20 sounds, with
+  three cluck shapes and two alternating footfalls so repetition never becomes a
+  metronome. Music, sound and ambience each have a fader in the settings sheet.
 - No runtime dependencies beyond the build tooling.

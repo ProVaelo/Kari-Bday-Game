@@ -200,7 +200,7 @@ export interface AlbumLayout {
   close: Rect;
   tabs: Rect[];
   rows: Rect[];
-  chips: Array<Rect & { kind: "help" | "sound" }>;
+  chips: Array<Rect & { kind: "help" | "sound" | "settings" }>;
   /** The clipped page the rows scroll inside, and how far they can go. */
   view: Rect;
   contentH: number;
@@ -438,8 +438,9 @@ export function drawAlbum(
   // ---- footer -------------------------------------------------------
   const chips: AlbumLayout["chips"] = [];
   let cx2 = bx + padx;
-  const defs: Array<{ kind: "help" | "sound"; label: string }> = [
-    { kind: "help", label: "How to play" },
+  const defs: Array<{ kind: "help" | "sound" | "settings"; label: string }> = [
+    { kind: "help", label: "Help" },
+    { kind: "settings", label: "Settings" },
     { kind: "sound", label: o.view.sound ? "Sound on" : "Muted" },
   ];
   for (const d of defs) {
