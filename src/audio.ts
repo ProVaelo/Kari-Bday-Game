@@ -28,6 +28,11 @@ type StemOn = { melody: boolean; counter: boolean; drone: boolean };
 /** −6 dB: how far the score steps back under a line or a fanfare. */
 const DUCK = 0.5;
 
+/** The three faders the settings sheet drives, and the mix they scale. */
+export type VolKey = "music" | "sfx" | "amb";
+const BUS_LEVEL: Record<VolKey, number> = { music: 0.3, sfx: 0.85, amb: 0.6 };
+const VOL_STORE: Record<VolKey, string> = { music: "foc_music", sfx: "foc_sfx", amb: "foc_amb" };
+
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 export class AudioKit {
@@ -72,10 +77,22 @@ export class AudioKit {
 
   muted = false;
   ready = false;
+  /** Player balance: 0..1 multipliers over the levels above; 1 is as designed. */
+  private vols: Record<VolKey, number> = { music: 1, sfx: 1, amb: 1 };
+  /** The last few SFX scheduled, so a harness can prove the variety is real. */
+  private sfxLog: Array<{ k: string; v: number; f: number; n: number }> = [];
+  /** Which foot is down next. */
+  private stepAlt = 0;
 
   constructor() {
     try {
       this.muted = localStorage.getItem("foc_muted") === "1";
+      for (const key of ["music", "sfx", "amb"] as VolKey[]) {
+        const raw = localStorage.getItem(VOL_STORE[key]);
+        if (raw === null) continue;
+        const v = Number(raw);
+        if (Number.isFinite(v)) this.vols[key] = clamp01(v);
+      }
     } catch {
       this.muted = false;
     }
@@ -104,7 +121,7 @@ export class AudioKit {
     this.duckBus = duckBus;
 
     const musicBus = ctx.createGain();
-    musicBus.gain.value = 0.3;
+    musicBus.gain.value = BUS_LEVEL.music * this.vols.music;
     musicBus.connect(duckBus);
     this.musicBus = musicBus;
 
@@ -117,7 +134,7 @@ export class AudioKit {
     }
 
     const sfxBus = ctx.createGain();
-    sfxBus.gain.value = 0.85;
+    sfxBus.gain.value = BUS_LEVEL.sfx * this.vols.sfx;
     sfxBus.connect(master);
     this.sfxBus = sfxBus;
 
@@ -146,7 +163,7 @@ export class AudioKit {
     this.noise = buf;
 
     const ambBus = ctx.createGain();
-    ambBus.gain.value = 0.6;
+    ambBus.gain.value = BUS_LEVEL.amb * this.vols.amb;
     ambBus.connect(master);
     this.ambBus = ambBus;
 
@@ -196,6 +213,34 @@ export class AudioKit {
   toggleMute() {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  /** The three faders: read for the sheet, set with a ramp that never clicks. */
+  vol(key: VolKey) {
+    return this.vols[key];
+  }
+
+  /**
+   * A fader scales the bus's designed level rather than replacing it, so 100%
+   * is the mix as composed and 0% is that one part gone. Dragging passes
+   * `persist: false`; letting go writes it down.
+   */
+  setVol(key: VolKey, v: number, persist = true) {
+    this.vols[key] = clamp01(v);
+    if (persist) {
+      try {
+        localStorage.setItem(VOL_STORE[key], String(this.vols[key]));
+      } catch {
+        /* private mode */
+      }
+    }
+    const ctx = this.ctx;
+    const node = key === "music" ? this.musicBus : key === "sfx" ? this.sfxBus : this.ambBus;
+    if (!ctx || !node) return;
+    const g = node.gain;
+    g.cancelScheduledValues(ctx.currentTime);
+    g.setValueAtTime(g.value, ctx.currentTime);
+    g.linearRampToValueAtTime(BUS_LEVEL[key] * this.vols[key], ctx.currentTime + 0.08);
   }
 
   /* ------------------------------------------------------------------ */
@@ -448,6 +493,18 @@ export class AudioKit {
       pending: this.pending ? this.pending.song : null,
       tempo: Number(this.tempo.toFixed(2)),
       duck: this.duckBus ? Number(this.duckBus.gain.value.toFixed(3)) : 1,
+      vols: {
+        music: Number(this.vols.music.toFixed(2)),
+        sfx: Number(this.vols.sfx.toFixed(2)),
+        amb: Number(this.vols.amb.toFixed(2)),
+      },
+      levels: {
+        master: this.master ? Number(this.master.gain.value.toFixed(3)) : 0,
+        music: this.musicBus ? Number(this.musicBus.gain.value.toFixed(3)) : 0,
+        sfx: this.sfxBus ? Number(this.sfxBus.gain.value.toFixed(3)) : 0,
+        amb: this.ambBus ? Number(this.ambBus.gain.value.toFixed(3)) : 0,
+      },
+      sfx: this.sfxLog.slice(-12),
       stems,
       ambience: {
         wind: this.windGain ? Number(this.windGain.gain.value.toFixed(3)) : 0,
@@ -729,8 +786,24 @@ export class AudioKit {
     osc.stop(when + o.dur + 0.05);
   }
 
-  step() {
-    this.noiseBurst(0.035, 0.06, 700);
+  /** A one-line record of what was just scheduled, newest last. */
+  private logSfx(k: string, v: number, f: number, n = 1) {
+    this.sfxLog.push({ k, v, f: Number(f.toFixed(1)), n });
+    if (this.sfxLog.length > 24) this.sfxLog.shift();
+  }
+
+  /**
+   * Two feet, alternating: a hard sole that ticks and a soft one that lands
+   * low. `after` puts the footfall a hair behind the dust the walk kicks up,
+   * so the puff is the downbeat and the sound is the weight arriving on it.
+   */
+  step(after = 0) {
+    const ctx = this.ctx;
+    const when = ctx ? ctx.currentTime + 0.02 + after : undefined;
+    const hard = this.stepAlt++ % 2 === 0;
+    if (hard) this.noiseBurst(0.034, 0.055, 950, "bandpass", when, 380);
+    else this.noiseBurst(0.028, 0.08, 470, "lowpass", when, 200);
+    this.logSfx("step", hard ? 0 : 1, hard ? 950 : 470);
   }
 
   meow(pitch = 1, small = false) {
@@ -769,10 +842,30 @@ export class AudioKit {
     this.noiseBurst(0.012 * level, 0.22, 1700, "bandpass", now + 0.02, 800);
   }
 
-  cluck() {
-    const now = this.ctx?.currentTime ?? 0;
-    for (let i = 0; i < 3; i++) {
-      this.fx({ freq: 760 - i * 90, dur: 0.055, type: "square", gain: 0.035, filter: 1900, when: now + i * 0.075, slideTo: 520 - i * 60 });
+  /**
+   * A hen in three shapes, each drifting up to ±40 cents. The ninth bird home
+   * should not sound like the first one, and the flock is the most repeated
+   * sound in the round.
+   */
+  cluck(pitch = 1) {
+    const now = (this.ctx?.currentTime ?? 0) + 0.01;
+    const variant = Math.floor(Math.random() * 3);
+    const drift = Math.pow(2, (Math.random() * 80 - 40) / 1200);
+    const base = 760 * pitch * drift;
+    this.logSfx("cluck", variant, base, variant === 0 ? 3 : 2);
+    if (variant === 0) {
+      // three clipped notes, falling: the classic cluck
+      for (let i = 0; i < 3; i++) {
+        this.fx({ freq: base - i * 90, dur: 0.055, type: "square", gain: 0.035, filter: 1900, when: now + i * 0.075, slideTo: (base - i * 90) * 0.68 });
+      }
+    } else if (variant === 1) {
+      // bock … bock: a short question and a longer answer
+      this.fx({ freq: base * 1.08, dur: 0.05, type: "square", gain: 0.034, filter: 2100, when: now, slideTo: base * 0.92 });
+      this.fx({ freq: base * 0.96, dur: 0.13, type: "square", gain: 0.032, filter: 1700, when: now + 0.14, slideTo: base * 0.6 });
+    } else {
+      // the rising gawk, then a low note settling under it
+      this.fx({ freq: base * 0.84, dur: 0.09, type: "square", gain: 0.033, filter: 2000, when: now, slideTo: base * 1.24 });
+      this.fx({ freq: base * 0.78, dur: 0.11, type: "triangle", gain: 0.03, filter: 1500, when: now + 0.16, slideTo: base * 0.54 });
     }
   }
 
