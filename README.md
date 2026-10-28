@@ -34,13 +34,22 @@ are included, so the installed app works with no network.
 | Move | drag anywhere on the lower-left of the screen | WASD / arrow keys |
 | DO (take, pet, feed, talk, shoo) | big rust button, bottom right | Space / E / Enter |
 | CALL (pspsps — or send Belma) | round cream button | C / Q |
+| Pause (stops the clock and the score) | the small pause button beside the ribbon | Esc / P |
 | The album (both pages, help, settings, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
-| Volume (music / sound / ambience) and haptics | **Settings** in the album footer | — |
+| How to play | **Help** in the album footer | H / ? |
+| Volume (music / sound / ambience) and haptics | **Settings** in the album footer | Tab to the controls, then the sliders |
 | Mute | **Sound** in the album footer | M |
 
 Tap dialogue boxes to advance. In the finale, hold the button to breathe in and
 let go to blow the candles out one at a time — all 41 of them, counted in the
 corner — then pick one of three wishes. The album remembers it.
+
+Leaving the tab pauses the round, and the pause card offers Resume, Settings
+and How to play. Every primary control also exists as a real button in the page
+(press Tab to open the control panel), with native faders for the mix, and the
+ribbon's news, each line of dialogue and the pause state are announced through
+a live region, so the game can be played with a keyboard and a screen reader
+alone.
 
 ## The cast
 

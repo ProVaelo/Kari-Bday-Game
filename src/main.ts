@@ -1,4 +1,5 @@
 import "./style.css";
+import { A11yBridge } from "./a11y";
 import { AudioKit } from "./audio";
 import { Game } from "./game";
 
@@ -31,6 +32,7 @@ async function boot() {
   }
 
   const game = new Game(canvas, audio);
+  const a11y = new A11yBridge(game);
 
   /**
    * The page is edge-to-edge (viewport-fit=cover), so the HUD has to know how
@@ -67,7 +69,9 @@ async function boot() {
   window.addEventListener("resize", resize);
   window.addEventListener("orientationchange", () => window.setTimeout(resize, 250));
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) resize();
+    // A hidden tab is a pause: the party should not carry on behind a call.
+    if (document.hidden) game.autoPause();
+    else resize();
   });
 
   canvas.addEventListener(
@@ -101,14 +105,21 @@ async function boot() {
   canvas.addEventListener("pointerup", release, { passive: false });
   canvas.addEventListener("pointercancel", release, { passive: false });
 
-  // stop mobile gestures from zooming the game
+  // stop mobile gestures from zooming the game. The canvas owns these, not the
+  // document, so the accessible control panel can still scroll on a phone.
   for (const ev of ["gesturestart", "gesturechange", "contextmenu", "dblclick"]) {
     document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
   }
-  document.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
-  document.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
 
   window.addEventListener("keydown", (e) => {
+    // A real button or slider under focus keeps its native keyboard behaviour;
+    // otherwise Space on "Do" would both click the button and fire the game's
+    // own Space shortcut.
+    const target = e.target as HTMLElement | null;
+    if (target && typeof target.closest === "function" && target.closest("#a11y")) return;
+
     if (
       [
         "ArrowUp",
@@ -125,6 +136,9 @@ async function boot() {
         "KeyQ",
         "KeyM",
         "KeyR",
+        "KeyH",
+        "KeyP",
+        "Escape",
       ].includes(e.code)
     ) {
       e.preventDefault();
@@ -148,6 +162,7 @@ async function boot() {
     last = now;
     game.update(Math.min(dt, 0.05));
     game.render();
+    a11y.sync(now);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
