@@ -51,6 +51,10 @@ ribbon's news, each line of dialogue and the pause state are announced through
 a live region, so the game can be played with a keyboard and a screen reader
 alone.
 
+| | |
+|---|---|
+| ![the pause card](artifacts/paused.png) | ![the accessible control panel](artifacts/controls.png) |
+
 ## The cast
 
 - **Kari** — 41 today. Dirty blonde, thin, cardigan, endless patience.
@@ -106,7 +110,7 @@ Development-only scene jumps (useful while working on art):
 These are compiled out of production builds.
 
 `npm run shots` drives the running game in a headless browser and rewrites
-every image the top of this file embeds. It needs Playwright's browser once:
+every image this file embeds. It needs Playwright's browser once:
 `npx playwright install chromium` (on Linux, `--with-deps` as well for the
 system libraries Playwright expects).
 

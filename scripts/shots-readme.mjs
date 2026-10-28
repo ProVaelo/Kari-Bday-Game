@@ -4,9 +4,9 @@
  *   npm run dev        # in one shell (http://localhost:3000)
  *   npm run shots      # in another
  *
- * Writes straight into artifacts/: title, gameplay, herding, album,
- * album-flock, belma, finale, finale-wish and portrait. The in-game shots use a
- * 412x839 CSS
+ * Writes straight into artifacts/: title, gameplay, controls, paused, herding,
+ * album, album-flock, belma, finale, finale-wish and portrait. The in-game
+ * shots use a 412x839 CSS
  * viewport at 2x, which is what the existing 824x1678 images were captured at.
  *
  * The game paints everything at runtime, so the captures are deterministic
@@ -91,6 +91,34 @@ for (let i = 0; i < 120 && (await dialogueOpen()); i++) {
 await page.waitForTimeout(500);
 await shot("gameplay");
 
+// ---- Phase 5 chrome: the control panel, then the pause card ------------
+// Tab reveals the DOM mirror. These are the real controls a keyboard or
+// screen-reader player uses, so the shot is taken from that exact state.
+await page.keyboard.press("Tab");
+await page.waitForTimeout(350);
+const panel = await page.evaluate(() => {
+  const p = document.getElementById("a11y");
+  const r = p.getBoundingClientRect();
+  return { focused: p.matches(":focus-within"), w: Math.round(r.width) };
+});
+if (!panel.focused || panel.w < 200) {
+  console.error("the control panel did not open for the README shot:", panel);
+  process.exit(1);
+}
+await shot("controls");
+// Leave the panel before asking the game for its pause card: the page-level
+// shortcuts deliberately stand down while focus is inside the DOM mirror.
+await page.evaluate(() => {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement) el.blur();
+});
+await page.waitForTimeout(200);
+await page.keyboard.press("Escape");
+await page.waitForTimeout(400);
+await shot("paused");
+await page.keyboard.press("Escape");
+await page.waitForTimeout(250);
+
 // ---- barnyard: the assembled crew at the coop gate ----------------------
 // The cats scene starts with the whole crew collected, so this shot shows
 // the roundup rather than an empty homestead. Walking east stops against
@@ -120,6 +148,10 @@ if (kept !== "That we get one more photo") {
 // The cats scene starts with the whole crew gathered, so this is the crew
 // page at its most complete, stamp and all. The tap is asserted rather than
 // assumed: a silent miss would quietly ship a screenshot of the homestead.
+// Clear the join toast first; it would otherwise show, half cut off, under
+// the album's bottom edge.
+await page.evaluate(() => window.__game.notes.clear());
+await page.waitForTimeout(300);
 await page.mouse.click(120, 40);
 await page.waitForTimeout(600);
 if (!(await page.evaluate(() => Boolean(window.__game && window.__game.albumOpen)))) {
