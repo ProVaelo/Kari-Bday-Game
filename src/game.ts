@@ -540,6 +540,10 @@ export class Game {
     kind: "slider" | "toggle";
   }> = [];
   private hintShown = new Set<string>();
+  /** A real pause: the simulation, the clock and the audio context all stop. */
+  private paused = false;
+  private pauseFade = 0;
+  private pauseRects: { box: HudRect; resume: HudRect; settings: HudRect; help: HudRect } | null = null;
 
   private parts: P[] = [];
   private sparks: P[] = [];
@@ -660,6 +664,9 @@ export class Game {
   /* ------------------------------------------------------------------ */
 
   private resetRun() {
+    this.paused = false;
+    this.pauseFade = 0;
+    this.pauseRects = null;
     const rnd = mulberry32(41);
     this.cats = CAT_DEFS.map((d, i) => ({
       ...d,
@@ -799,6 +806,13 @@ export class Game {
 
   update(dt: number) {
     dt = Math.min(dt, 1 / 30);
+    if (this.paused) {
+      // the clock, the characters and the audio context are all stopped: the
+      // only thing still moving is the card arriving over them
+      this.pauseFade = this.reduceMotion ? 1 : Math.min(1, this.pauseFade + dt / 0.14);
+      return;
+    }
+    if (this.pauseFade > 0) this.pauseFade = Math.max(0, this.pauseFade - dt / 0.14);
     this.time += dt;
     if (this.mode === "title") this.titleT += dt;
     if (this.mode === "end") this.endT += dt;
@@ -879,8 +893,11 @@ export class Game {
     else if (this.mode === "finale") this.drawFinaleScene();
     else this.drawEndScreen();
 
+    if (!this.paused && this.pauseButtonShown()) this.drawPauseButton();
+
     if (this.albumOpen) this.drawAlbumUI();
     if (this.dialog) this.drawDialogueUI();
+    if (this.pauseFade > 0.01 && !this.helpOpen && !this.settingsOpen) this.drawPauseOverlay();
     if (this.helpOpen) this.drawHelpOverlay();
     if (this.settingsOpen) this.drawSettingsOverlay();
     this.drawGrainOverlay();
@@ -996,6 +1013,17 @@ export class Game {
       this.begin();
       return;
     }
+    if (this.paused) {
+      if (this.helpOpen) {
+        this.helpOpen = false;
+        this.audio.click();
+      } else if (this.settingsOpen) {
+        this.settingsPointerDown(x, y);
+      } else {
+        this.pausePointerDown(x, y);
+      }
+      return;
+    }
     if (this.helpOpen) {
       this.helpOpen = false;
       this.audio.click();
@@ -1014,11 +1042,21 @@ export class Game {
       return;
     }
     if (this.mode === "finale") {
+      if (this.pauseButtonShown() && this.hit(x, y, this.pauseBtn())) {
+        this.pause();
+        this.audio.click();
+        return;
+      }
       this.finalePointerDown(x, y);
       return;
     }
 
-    // play mode chrome: the ribbon is the album's cover, then the buttons
+    // play mode chrome: the pause, the album's cover, then the buttons
+    if (this.pauseButtonShown() && this.hit(x, y, this.pauseBtn())) {
+      this.pause();
+      this.audio.click();
+      return;
+    }
     if (this.hitRect(x, y, this.ribbonBox, 6 * this.hud)) {
       this.audio.click();
       this.openAlbum();
@@ -1150,6 +1188,16 @@ export class Game {
       }
       return;
     }
+    if (this.paused) {
+      if (this.helpOpen) {
+        if (code === "Escape" || code === "Space") this.helpOpen = false;
+      } else if (this.settingsOpen) {
+        if (code === "Escape" || code === "Space") this.settingsOpen = false;
+      } else if (code === "Escape" || code === "Space" || code === "Enter" || code === "KeyP") {
+        this.resume();
+      }
+      return;
+    }
     if (this.helpOpen) {
       if (code === "Escape" || code === "Space") this.helpOpen = false;
       return;
@@ -1162,7 +1210,11 @@ export class Game {
       if (code === "Escape") this.albumOpen = false;
       return;
     }
-    if (code === "Escape") {
+    if (code === "Escape" || code === "KeyP") {
+      if (this.canPause()) this.pause();
+      return;
+    }
+    if (code === "KeyH" || code === "Slash") {
       this.helpOpen = true;
       return;
     }
@@ -1213,6 +1265,296 @@ export class Game {
     const m = Math.hypot(x, y);
     this.moveX = m > 0 ? x / m : 0;
     this.moveY = m > 0 ? y / m : 0;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Pause & accessible controls                                         */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * A pause is real: `update` returns before the clock, the characters, the
+   * particles or the finale timers advance, and the audio context is
+   * suspended, so the score is not merely turned down while the world keeps
+   * turning behind the card.
+   */
+  private canPause() {
+    return this.mode === "play" || this.mode === "finale";
+  }
+
+  private pauseButtonShown() {
+    if (this.paused || !this.canPause()) return false;
+    if (this.helpOpen || this.settingsOpen) return false;
+    return this.mode === "finale" || (!this.dialog && !this.albumOpen);
+  }
+
+  private pauseBtn() {
+    const s = this.hud;
+    const y = (this.ribbonBox ? this.ribbonBox.y : 12 * s + this.inset.top) + 22 * s;
+    return { x: this.w - 14 * s - this.inset.right - 18 * s, y, r: 18 * s };
+  }
+
+  pause() {
+    if (this.paused || !this.canPause()) return;
+    this.paused = true;
+    this.pauseFade = this.reduceMotion ? 1 : 0;
+    this.keys.clear();
+    this.moveX = 0;
+    this.moveY = 0;
+    this.joy = { active: false, id: -1, ox: 0, oy: 0, x: 0, y: 0 };
+    this.sliderDrag = null;
+    this.albumDrag = null;
+    void this.audio.pause();
+    this.buzz(8);
+  }
+
+  resume() {
+    if (!this.paused) return;
+    this.paused = false;
+    this.pauseRects = null;
+    void this.audio.resume();
+    this.buzz(6);
+  }
+
+  /** A hidden tab is a pause, not a round that keeps playing behind a phone call. */
+  autoPause() {
+    if (this.canPause() && !this.paused && !this.albumOpen) this.pause();
+  }
+
+  private drawPauseButton() {
+    const ctx = this.ctx;
+    const b = this.pauseBtn();
+    const s = this.hud;
+    ctx.save();
+    ctx.fillStyle = "rgba(18,11,8,0.3)";
+    ctx.beginPath();
+    ctx.arc(b.x + 1.5 * s, b.y + 2.5 * s, b.r, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = TOK.panel;
+    ctx.beginPath();
+    ctx.arc(b.x, b.y, b.r, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(247,233,207,0.26)";
+    ctx.lineWidth = 1.4 * s;
+    ctx.stroke();
+    ctx.fillStyle = rgba(TOK.parchment, 0.88);
+    rrect(ctx, b.x - 5.4 * s, b.y - 6.6 * s, 3.6 * s, 13.2 * s, 1.8 * s);
+    ctx.fill();
+    rrect(ctx, b.x + 1.8 * s, b.y - 6.6 * s, 3.6 * s, 13.2 * s, 1.8 * s);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawPauseOverlay() {
+    const ctx = this.ctx;
+    const w = this.w;
+    const h = this.h;
+    const s = this.hud;
+    const hs = TYPE.ui * s;
+    const pad = 26 * s;
+    const bw = Math.min(w - 32 - this.inset.left - this.inset.right, 380 * s);
+    const bh = 318 * s;
+    const bx = w / 2 - bw / 2;
+    const by = clamp(
+      h / 2 - bh / 2 + (this.inset.top - this.inset.bottom) / 2,
+      14 + this.inset.top,
+      Math.max(14 + this.inset.top, h - 14 - this.inset.bottom - bh),
+    );
+
+    ctx.save();
+    ctx.globalAlpha = this.pauseFade;
+    ctx.fillStyle = "rgba(20,13,9,0.74)";
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = "rgba(247,233,207,0.98)";
+    rrect(ctx, bx, by, bw, bh, 22 * s);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(196,105,74,0.6)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    text(ctx, "PAUSED", w / 2, by + 42 * s, 30 * s, "#7a3f2b", {
+      align: "center",
+      weight: 700,
+      font: "Fraunces, Georgia, serif",
+    });
+    text(ctx, `${this.clockLabel()} — the clock is stopped`, w / 2, by + 80 * s, hs, "#4a3020", {
+      align: "center",
+      weight: 600,
+    });
+    const lines = wrapText(ctx, this.objectiveText(), bw - pad * 2, hs, 600).slice(0, 2);
+    lines.forEach((ln, i) => text(ctx, ln, bx + pad, by + 108 * s + i * 22 * s, hs, "#3a2318", { weight: 600 }));
+
+    const rw = Math.min(bw - pad * 2, 250 * s);
+    const resume = { x: w / 2 - rw / 2, y: by + 162 * s, w: rw, h: 54 * s };
+    drawChip(ctx, { ...resume, label: "Resume", scale: s, tone: "hearth" });
+    const sw = (bw - pad * 2 - 10 * s) / 2;
+    const settings = { x: bx + pad, y: by + 230 * s, w: sw, h: 46 * s };
+    const help = { x: bx + pad + sw + 10 * s, y: settings.y, w: sw, h: 46 * s };
+    drawChip(ctx, { ...settings, label: "Settings", scale: s, tone: "parchment" });
+    drawChip(ctx, { ...help, label: "How to play", scale: s, tone: "parchment" });
+    text(ctx, "Esc or Space to resume", w / 2, by + bh - 22 * s, hs * 0.92, "rgba(90,60,40,0.72)", {
+      align: "center",
+      weight: 600,
+    });
+
+    this.pauseRects = {
+      box: { x: bx, y: by, w: bw, h: bh },
+      resume,
+      settings,
+      help,
+    };
+    ctx.restore();
+  }
+
+  private pausePointerDown(x: number, y: number) {
+    const r = this.pauseRects;
+    if (!r) return;
+    if (this.hitRect(x, y, r.resume, 8 * this.hud)) {
+      this.audio.click();
+      this.resume();
+      return;
+    }
+    if (this.hitRect(x, y, r.settings, 6 * this.hud)) {
+      this.audio.click();
+      this.settingsOpen = true;
+      return;
+    }
+    if (this.hitRect(x, y, r.help, 6 * this.hud)) {
+      this.audio.click();
+      this.helpOpen = true;
+    }
+  }
+
+  /**
+   * The DOM mirror reads this; everything else here is private on purpose.
+   * The values are plain so a screen reader can be told the state without
+   * reaching into the canvas.
+   */
+  a11ySnapshot() {
+    const dialog = this.dialog ? this.dialog.lines[this.dialog.i] : null;
+    const note = this.notes.active;
+    const verb = this.mode === "play" && !this.dialog ? this.contextAction() : null;
+    return {
+      mode: this.mode,
+      paused: this.paused,
+      album: this.albumOpen,
+      help: this.helpOpen,
+      settings: this.settingsOpen,
+      sound: !this.audio.muted,
+      verb: verb ? { label: verb.label, enabled: verb.enabled } : null,
+      call: this.mode === "play" && !this.dialog && this.callAvailable(),
+      walk:
+        this.mode === "play" &&
+        !this.paused &&
+        !this.albumOpen &&
+        !this.dialog &&
+        !this.helpOpen &&
+        !this.settingsOpen,
+      clock: this.clockLabel(),
+      objective: this.objectiveText(),
+      counts: {
+        cats: this.cats.filter((c) => c.state === "following").length,
+        birds: this.hens.filter((h) => h.state === "cooped").length,
+        catsTotal: this.cats.length,
+        birdsTotal: this.hens.length,
+      },
+      note: note ? { text: note.text, kind: note.kind, t: note.t } : null,
+      dialog: dialog ? { who: dialog.who, text: dialog.text, line: this.dialog ? this.dialog.i : 0 } : null,
+      finale:
+        this.mode === "finale"
+          ? {
+              phase: this.finale.phase,
+              candles: this.finale.candles,
+              wishes: this.finale.phase === "wish" ? WISHES.map((w) => w.line) : [],
+            }
+          : null,
+      wish: this.wishLine(),
+    };
+  }
+
+  /** One entry point for the keyboard and screen-reader controls. */
+  a11yAct(action: string, value = 0) {
+    void this.audio.unlock();
+    switch (action) {
+      case "start":
+        if (this.mode === "title") this.begin();
+        else if (this.mode === "end") this.restart();
+        else this.resume();
+        break;
+      case "pause":
+        if (this.paused) this.resume();
+        else this.pause();
+        break;
+      case "resume":
+        this.resume();
+        break;
+      case "verb":
+        if (this.paused) break;
+        if (this.mode === "play") {
+          this.pressFx("action");
+          this.doAction();
+        } else if (this.mode === "finale") {
+          if (this.finale.phase === "cheer") this.startEnd();
+          else this.blowPuff(0.9);
+        }
+        break;
+      case "call":
+        if (!this.paused && this.mode === "play" && !this.dialog) {
+          this.pressFx("call");
+          this.doCall();
+        }
+        break;
+      case "album":
+        if (this.albumOpen) this.albumOpen = false;
+        else if (this.mode === "play" && !this.paused) this.openAlbum();
+        break;
+      case "help":
+        this.helpOpen = !this.helpOpen;
+        break;
+      case "advance":
+        this.advanceDialogue();
+        break;
+      case "sound":
+        this.audio.toggleMute();
+        break;
+      case "wish": {
+        const w = WISHES[value];
+        if (this.mode === "finale" && this.finale.phase === "wish" && w) this.pickWish(w.key);
+        break;
+      }
+    }
+  }
+
+  /** The DOM settings are the same three buses and two switches as the sheet. */
+  a11ySettings() {
+    return {
+      vols: {
+        music: this.audio.vol("music"),
+        sfx: this.audio.vol("sfx"),
+        amb: this.audio.vol("amb"),
+      },
+      motion: this.reduceMotion,
+      haptics: this.haptics,
+      hapticsSupported: this.hapticsSupported(),
+    };
+  }
+
+  a11ySetVolume(key: FaderKey, v: number) {
+    this.audio.setVol(key, v);
+  }
+
+  a11ySetMotion(on: boolean) {
+    this.setMotion(on);
+  }
+
+  a11ySetHaptics(on: boolean) {
+    this.setHaptics(on);
+  }
+
+  /** A single button press is a short walk, not a teleport. */
+  a11yWalk(code: string) {
+    if (this.mode !== "play" || this.paused) return;
+    this.keys.add(code);
+    window.setTimeout(() => this.keys.delete(code), 420);
   }
 
   private advanceDialogue() {
@@ -3133,6 +3475,7 @@ export class Game {
       { head: false, text: "Move: drag the left side of the screen (or WASD / arrows).", color: "#3a2318", weight: 600 },
       { head: false, text: "CALL: pspsps for cats. In the barnyard it sends Belma to herd the flock.", color: "#3a2318", weight: 600 },
       { head: false, text: "DO: take, pet, feed, talk, shoo. The button says what Kari will do.", color: "#3a2318", weight: 600 },
+      { head: false, text: "PAUSE: the button beside the ribbon, or Esc. The clock and the score stop.", color: "#3a2318", weight: 600 },
       { head: true, text: "THE CREW", color: "#a04f35", weight: 700 },
       { head: false, text: "Garfield — orange. Only moves for lasagna (porch table).", color: "#4a3020", weight: 500 },
       { head: false, text: "Frank — Persian. Wants exactly three pets on the porch bench.", color: "#4a3020", weight: 500 },

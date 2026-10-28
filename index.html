@@ -19,9 +19,50 @@
   </head>
   <body>
     <div id="stage">
-      <canvas id="game" aria-label="Forty-One Candles game"></canvas>
+      <canvas id="game" aria-hidden="true"></canvas>
       <noscript>This game needs JavaScript enabled.</noscript>
+
+      <!--
+        The canvas is not the only interface. These are real buttons and
+        controls, clipped until something inside is focused (Tab reveals the
+        panel at the bottom), wired to the same handlers as the touch chrome.
+      -->
+      <div id="a11y" role="group" aria-label="Game controls">
+        <h2 class="a11y-title">Controls</h2>
+        <p id="a11y-status" class="sr-only"></p>
+        <div class="a11y-row">
+          <button id="a-play" type="button">Play</button>
+          <button id="a-verb" type="button" hidden>Do</button>
+          <button id="a-call" type="button" hidden>Call</button>
+          <button id="a-album" type="button" hidden>Album</button>
+          <button id="a-pause" type="button" aria-keyshortcuts="Escape P" hidden>Pause</button>
+          <button id="a-help" type="button" aria-keyshortcuts="H" hidden>How to play</button>
+          <button id="a-sound" type="button" aria-pressed="true">Sound on</button>
+        </div>
+        <div id="a-walk" class="a11y-row" hidden>
+          <span class="a11y-label">Walk</span>
+          <button type="button" data-move="ArrowUp" aria-label="Walk up">Up</button>
+          <button type="button" data-move="ArrowLeft" aria-label="Walk left">Left</button>
+          <button type="button" data-move="ArrowDown" aria-label="Walk down">Down</button>
+          <button type="button" data-move="ArrowRight" aria-label="Walk right">Right</button>
+        </div>
+        <div id="a-wish" class="a11y-row" hidden>
+          <span class="a11y-label">Make a wish</span>
+          <button type="button" data-wish="0">Wish 1</button>
+          <button type="button" data-wish="1">Wish 2</button>
+          <button type="button" data-wish="2">Wish 3</button>
+        </div>
+        <fieldset id="a-settings">
+          <legend>Sound and motion</legend>
+          <label>Music <input id="a-music" type="range" min="0" max="100" step="5" value="100" /></label>
+          <label>Sound <input id="a-sfx" type="range" min="0" max="100" step="5" value="100" /></label>
+          <label>Ambience <input id="a-amb" type="range" min="0" max="100" step="5" value="100" /></label>
+          <label><input id="a-motion" type="checkbox" /> Reduced motion</label>
+          <label id="a-haptics-row"><input id="a-haptics" type="checkbox" /> Haptics</label>
+        </fieldset>
+      </div>
     </div>
+    <div id="a11y-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -249,7 +249,9 @@ function noteColor(kind: NoteKind) {
 /** The one place the ribbon's geometry is decided, so drawing and hit tests agree. */
 export function ribbonBox(ctx: Ctx, o: RibbonOpts): Rect {
   const s = o.scale;
-  const w = Math.min(o.w - 24 * s - o.pad.left - o.pad.right, 340 * s);
+  // the pause button sits in the ribbon's top-right corner, so the box stops
+  // short of it on a narrow phone instead of running underneath it
+  const w = Math.min(o.w - 24 * s - o.pad.left - o.pad.right - 54 * s, 340 * s);
   const inner = w - PADX * 2 * s;
   const shown = rowText(o);
   const lines = Math.max(

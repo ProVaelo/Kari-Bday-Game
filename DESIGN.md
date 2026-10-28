@@ -418,11 +418,20 @@ A tiny WebAudio synth, no files:
 ## 11. Accessibility
 
 - Colour is never the only signal: icons + labels + shapes.
-- Text is 10–16 px with high-contrast strokes; UI scales with the viewport.
+- Text has a 17 px floor with high-contrast strokes; UI scales with the viewport.
 - Mute is one tap and remembered; haptics are optional and short.
 - Controls support one-handed touch, keyboard, and any screen orientation.
+- A real pause — the small button beside the ribbon, `Esc`/`P`, and automatically
+  when the tab is hidden — suspends the audio context and returns from `update`
+  before the clock, characters, particles and finale timers advance. The card
+  carries Resume, Settings and How to play, so the pause is not a dead end.
+- The canvas is not the only interface: a DOM mirror of the primary controls
+  (real buttons, clipped until focused and revealed at the bottom on Tab), a
+  polite live region for ribbon news, dialogue and pause announcements, and
+  native faders/checkboxes for the same three buses and two preferences. The
+  full keyboard set is WASD/arrows, Space/E/Enter, C/Q, Esc/P, H/? and M.
 - Animations are gentle; the only rapid flashing is fireworks, confined to the
-  celebration screen.
+  celebration screen, and reduced motion keeps even those still.
 
 ---
 

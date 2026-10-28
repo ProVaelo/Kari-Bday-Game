@@ -57,6 +57,10 @@ export class AudioKit {
   private pending: { song: Song; at: number } | null = null;
   /** A song asked for before there was a context to play it in. */
   private wantSong: Song | null = null;
+  /** A pause suspends the context; it does not mute the score. */
+  private suspended = false;
+  /** Serialises suspend/resume so a double-tap cannot strand the context. */
+  private audioWork: Promise<void> = Promise.resolve();
 
   /** The world bed: wind, birdsong, frogs, the coop muttering. */
   private ambBus: GainNode | null = null;
@@ -101,7 +105,7 @@ export class AudioKit {
   /** Must be called from a user gesture. Safe to call repeatedly. */
   async unlock() {
     if (this.ready) {
-      if (this.ctx && this.ctx.state === "suspended") await this.ctx.resume();
+      if (!this.suspended && this.ctx && this.ctx.state === "suspended") await this.ctx.resume();
       return;
     }
     const Ctor: typeof AudioContext | undefined =
@@ -184,7 +188,7 @@ export class AudioKit {
     this.windGain = wg;
 
     this.ready = true;
-    await ctx.resume();
+    if (!this.suspended) await ctx.resume();
     this.startMusic();
     // Progress may have been tracked before the first gesture: the faders
     // have only just been created, so they have to be told where they are.
@@ -213,6 +217,41 @@ export class AudioKit {
   toggleMute() {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+
+  /**
+   * A pause stops the clock at the audio thread too: the context is suspended
+   * rather than the master turned down, so nothing is scheduled, nothing rings
+   * out, and resuming picks up at the same beat.
+   */
+  pause() {
+    this.suspended = true;
+    this.queueAudio(async () => {
+      if (!this.suspended || !this.ctx || this.ctx.state !== "running") return;
+      await this.ctx.suspend();
+    });
+    return this.audioWork;
+  }
+
+  resume() {
+    this.suspended = false;
+    this.queueAudio(async () => {
+      if (this.suspended || !this.ctx || this.ctx.state !== "suspended") return;
+      await this.ctx.resume();
+    });
+    return this.audioWork;
+  }
+
+  /**
+   * Pause and resume can arrive in the same frame (a double tap on the card).
+   * The queue makes each one wait for the last, and each re-reads the latest
+   * wish before touching the context, so the game and the audio cannot end up
+   * disagreeing about whether it is paused.
+   */
+  private queueAudio(task: () => Promise<void>) {
+    this.audioWork = this.audioWork.then(task).catch(() => {
+      /* a closed or interrupted context is already silent */
+    });
   }
 
   /** The three faders: read for the sheet, set with a ramp that never clicks. */
@@ -489,6 +528,8 @@ export class AudioKit {
     }
     return {
       ready: this.ready,
+      paused: this.suspended,
+      ctxState: this.ctx ? this.ctx.state : "none",
       song: this.song,
       pending: this.pending ? this.pending.song : null,
       tempo: Number(this.tempo.toFixed(2)),
@@ -750,7 +791,7 @@ export class AudioKit {
   /** Short game sound effects, played on the SFX bus. */
   private fx(o: ToneOpts) {
     const ctx = this.ctx;
-    if (!ctx || !this.sfxBus) return;
+    if (!ctx || !this.sfxBus || this.suspended) return;
     const when = o.when ?? ctx.currentTime;
     const osc = ctx.createOscillator();
     osc.type = o.type ?? "sine";
