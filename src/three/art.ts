@@ -152,6 +152,37 @@ export const rbox = (w: number, h: number, d: number, r = 0.04, seg = 4) =>
 export const cyl = (rt: number, rb: number, h: number, seg = 24) =>
   memo(`cy:${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1));
 
+/**
+ * A limb segment lathed from one joint radius to the next, with soft muscle
+ * swell in the middle and rounded ends. A capsule with a ball at each hinge
+ * reads as a toy; a continuous taper reads as an arm.
+ * Built along +Y from 0 to `len`, so a hanging limb is placed at y = -len.
+ */
+export const limb = (rTop: number, rBottom: number, len: number, seg = 22, swell = 0.1) =>
+  memo(`lb:${rTop}:${rBottom}:${len}:${seg}:${swell}`, () => {
+    const pts: THREE.Vector2[] = [];
+    const n = 20;
+    const cap = Math.min(0.5, (Math.min(rTop, rBottom) * 1.05) / len);
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const base = rBottom + (rTop - rBottom) * t;
+      const r = base * (1 + Math.sin(t * Math.PI) * swell);
+      let k = 1;
+      if (t < cap) k = Math.sqrt(Math.max(0, 1 - Math.pow(1 - t / cap, 2)));
+      else if (t > 1 - cap) k = Math.sqrt(Math.max(0, 1 - Math.pow((t - (1 - cap)) / cap, 2)));
+      pts.push(new THREE.Vector2(Math.max(0.0001, r * k), t * len));
+    }
+    return new THREE.LatheGeometry(pts, seg);
+  });
+
+/** A lathed surface of revolution from an explicit profile, used for torsos. */
+export function profile(points: Array<[number, number]>, seg = 28): THREE.BufferGeometry {
+  return new THREE.LatheGeometry(
+    points.map(([r, y]) => new THREE.Vector2(Math.max(0.0001, r), y)),
+    seg,
+  );
+}
+
 export const cone = (r: number, h: number, seg = 20) =>
   memo(`co:${r}:${h}:${seg}`, () => new THREE.ConeGeometry(r, h, seg, 1));
 

@@ -8,7 +8,7 @@
  * clean at any zoom, the way a modern life-sim character does.
  */
 import * as THREE from "three";
-import { C, cap, cone, cyl, fur, joint, put, rbox, sph, std, tor } from "./art";
+import { C, cap, cone, cyl, fur, joint, limb, profile, put, rbox, sph, std, tint, tor } from "./art";
 
 export interface Motion {
   /** 0..1 of top walking speed. */
@@ -81,32 +81,82 @@ const skinMat = (c: number) => std(c, { rough: 0.72, env: 0.5 });
 const eyeWhite = std(0xfdfaf4, { rough: 0.35, env: 0.8 });
 const lash = std(0x2f2320, { rough: 0.6 });
 
-/** One eye: sclera, iris, pupil, catchlight, and a hooded upper lid. */
-function eye(parent: THREE.Object3D, x: number, y: number, z: number, iris: number, skin: THREE.Material, size = 1) {
+/**
+ * One eye. A small sclera with a large iris, a hooded upper lid that crops the
+ * eyeball into an almond, a lash line and a single catchlight. The lid is most
+ * of what separates a stylised face from a doll's face.
+ */
+function eye(
+  parent: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  iris: number,
+  skin: THREE.Material,
+  size = 1,
+) {
   const g = joint(parent, x, y, z);
-  const white = put(g, sph(0.0295 * size), eyeWhite, 0, 0, 0);
-  white.scale.set(1, 1.02, 0.72);
-  const irisMesh = put(g, sph(0.0172 * size), std(iris, { rough: 0.4, env: 0.9 }), 0, 0, 0.018 * size);
-  irisMesh.scale.set(1, 1, 0.55);
-  const pupil = put(g, sph(0.0088 * size), std(0x1b1512, { rough: 0.3 }), 0, 0, 0.0225 * size);
-  pupil.scale.set(1, 1, 0.5);
-  const glint = put(g, sph(0.0038 * size), std(0xffffff, { rough: 0.1, emissive: 0xffffff, emissiveIntensity: 0.35 }), 0.008 * size, 0.009 * size, 0.0245 * size);
+  const w = 0.0215 * size;
+  const white = put(g, sph(w, 20), eyeWhite, 0, 0, 0);
+  white.scale.set(1, 1.06, 0.68);
+  const irisMesh = put(g, sph(w * 0.74, 20), std(iris, { rough: 0.3, env: 1 }), 0, 0, w * 0.44);
+  irisMesh.scale.set(1, 1, 0.6);
+  const pupil = put(g, sph(w * 0.36, 16), std(0x17110e, { rough: 0.24 }), 0, 0, w * 0.60);
+  pupil.scale.set(1, 1, 0.55);
+  const glint = put(
+    g,
+    sph(w * 0.13, 10),
+    std(0xffffff, { rough: 0.06, emissive: 0xffffff, emissiveIntensity: 0.6 }),
+    w * 0.24,
+    w * 0.28,
+    w * 0.68,
+  );
   glint.scale.set(1, 1, 0.6);
-  // The eyelid is a shallow cap of skin: it crops the round eyeball into an
-  // almond, which is most of what makes a face read as stylised rather than toy.
+  glint.castShadow = false;
+  // upper lid: a skin dome tipped forward, cropping the eye into an almond
   const lid = new THREE.Mesh(
-    new THREE.SphereGeometry(0.0312 * size, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.42),
+    new THREE.SphereGeometry(w * 1.05, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.46),
     skin,
   );
-  lid.position.set(0, 0, 0);
-  lid.scale.set(1.02, 1.05, 0.8);
-  lid.castShadow = false;
-  lid.receiveShadow = false;
+  lid.position.set(0, w * 0.09, 0);
+  lid.rotation.x = -0.17;
+  lid.scale.set(1.0, 1.04, 0.94);
   g.add(lid);
-  const line = put(g, tor(0.03 * size, 0.0022 * size, Math.PI * 0.75, 16), lash, 0, 0.002 * size, 0.002 * size);
-  line.rotation.z = Math.PI + Math.PI * 0.12;
-  line.rotation.x = 0.18;
+  // the lower lid is a shallow crescent; it catches the key light
+  const lower = new THREE.Mesh(
+    new THREE.SphereGeometry(w * 1.04, 22, 12, 0, Math.PI * 2, Math.PI * 0.6, Math.PI * 0.36),
+    skin,
+  );
+  lower.scale.set(1.0, 1.0, 0.92);
+  g.add(lower);
+  const line = put(g, tor(w * 1.0, w * 0.07, Math.PI * 0.86, 18), lash, 0, w * 0.03, w * 0.02);
+  line.rotation.z = Math.PI * 1.06;
+  line.rotation.x = 0.22;
   line.castShadow = false;
+  return g;
+}
+
+/** A hand: a rounded palm, a slab of fingers and a thumb that sits forward. */
+function hand(parent: THREE.Object3D, sx: number, mat: THREE.Material) {
+  const g = joint(parent);
+  const palm = put(g, rbox(0.064, 0.078, 0.04, 0.019), mat, 0, -0.036, 0.004);
+  palm.rotation.x = 0.05;
+  const fingers = put(g, rbox(0.06, 0.054, 0.034, 0.015), mat, 0, -0.082, 0.01);
+  fingers.rotation.x = 0.14;
+  const thumb = put(g, cap(0.013, 0.036, 14), mat, sx * 0.031, -0.052, 0.012);
+  thumb.rotation.z = -sx * 0.55;
+  thumb.rotation.x = 0.2;
+  return g;
+}
+
+/** A shoe: a soft upper, a darker sole and a rounded toe. */
+function shoe(parent: THREE.Object3D, upper: THREE.Material, sole: THREE.Material, sx: number) {
+  const g = joint(parent, 0, 0, 0.03);
+  const body_ = put(g, rbox(0.104, 0.072, 0.225, 0.034), upper, 0, 0.044, 0.028);
+  body_.rotation.y = sx * 0.04;
+  put(g, rbox(0.11, 0.028, 0.238, 0.013), sole, 0, 0.012, 0.028);
+  const toe = put(g, sph(0.05, 20), upper, 0, 0.042, 0.135);
+  toe.scale.set(1.02, 0.82, 0.85);
   return g;
 }
 
@@ -116,146 +166,328 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
   const body = joint(root);
   const build = spec.build;
 
-  const hipY = 0.8;
-  const shoulderY = 1.215;
-  const headY = 1.478;
-
-  const shirtMat = std(spec.shirt, { rough: 0.86 });
-  const pantsMat = std(spec.pants, { rough: 0.88 });
-  const shoeMat = std(spec.shoes, { rough: 0.6, env: 0.7 });
+  const shirtMat = std(spec.shirt, { rough: 0.9, env: 0.4 });
+  const shirtDeep = std(tint(spec.shirt, -0.07).getHex(), { rough: 0.9, env: 0.4 });
+  const pantsMat = std(spec.pants, { rough: 0.92, env: 0.3 });
+  const pantsDeep = std(tint(spec.pants, -0.07).getHex(), { rough: 0.92, env: 0.3 });
+  const shoeMat = std(spec.shoes, { rough: 0.55, env: 0.8 });
+  const soleMat = std(tint(spec.shoes, -0.1).getHex(), { rough: 0.8, env: 0.4 });
   const skin = skinMat(spec.skin);
+  const skinDeep = std(tint(spec.skin, -0.07).getHex(), { rough: 0.74, env: 0.5 });
+  const cream = std(C.cream, { rough: 0.92, env: 0.35 });
 
-  // torso: two ellipsoids, so the waist narrows and the shoulders widen
-  const pelvis = put(body, rbox(0.3 * build, 0.21, 0.21, 0.09), pantsMat, 0, 0.85, 0);
-  pelvis.rotation.y = 0.02;
-  const torso = put(body, sph(0.19), shirtMat, 0, 1.1, 0);
-  torso.scale.set(0.9 * build, 1.31, 0.71);
-  const waist = put(body, sph(0.15), shirtMat, 0, 0.96, 0);
-  waist.scale.set(0.85 * build, 1.06, 0.66);
-  const belt = put(body, tor(0.144 * build, 0.014, Math.PI * 2, 24), std(0x6a5138, { rough: 0.7 }), 0, 0.905, 0);
-  belt.rotation.x = Math.PI / 2;
-  belt.scale.set(1.02, 0.8, 1);
+  const hipY = 0.885;
+  const kneeY = 0.475;
+  const shoulderY = 1.315;
+  const headY = 1.545;
 
+  /* ---------------------------------------------------------------- legs */
 
-
-  if (spec.apron) {
-    const apron = put(body, rbox(0.34 * build, 0.6, 0.05, 0.05), std(C.cream, { rough: 0.95 }), 0, 1.02, 0.135);
-    apron.rotation.x = -0.03;
-    const tie = put(body, tor(0.165 * build, 0.015, Math.PI * 2), std(C.cream, { rough: 0.95 }), 0, 1.0, 0.02);
-    tie.rotation.x = Math.PI / 2;
-    tie.scale.set(1.06, 0.92, 1);
-    put(body, rbox(0.2, 0.18, 0.03, 0.03), std(C.cream, { rough: 0.95 }), 0, 1.29, 0.12);
-    const pocket = put(body, rbox(0.14, 0.1, 0.02, 0.02), std(0xe9dcc2, { rough: 0.95 }), 0, 0.88, 0.16);
-    pocket.rotation.x = -0.06;
-    // a smudge of flour on the apron, from the story
-    const flour = put(body, sph(0.055), std(0xfdf8ee, { rough: 1 }), 0.07, 1.12, 0.163);
-    flour.scale.set(1.2, 0.8, 0.12);
+  const legs: THREE.Group[] = [];
+  const knees: THREE.Group[] = [];
+  for (const sx of [-1, 1]) {
+    const hip = joint(body, sx * 0.09 * build, hipY, 0);
+    const thigh = put(hip, limb(0.088, 0.063, 0.41), pantsMat, 0, -0.41, 0);
+    thigh.scale.z = 0.94;
+    const knee = joint(hip, 0, -(hipY - kneeY), 0);
+    const calf = put(knee, limb(0.059, 0.042, 0.385), pantsMat, 0, -0.385, 0);
+    calf.scale.z = 0.94;
+    // trouser cuff, so the leg ends in fabric rather than a taper
+    const cuff = put(knee, cyl(0.047, 0.05, 0.03, 20), pantsDeep, 0, -0.374, 0);
+    cuff.castShadow = false;
+    const foot = shoe(knee, shoeMat, soleMat, sx);
+    foot.position.y = -0.385;
+    legs.push(hip);
+    knees.push(knee);
   }
 
-  put(body, cyl(0.054, 0.062, 0.12, 20), skin, 0, 1.352, 0);
-  const collar = put(body, tor(0.072, 0.019, Math.PI * 2), std(C.cream, { rough: 0.9 }), 0, 1.318, 0);
+  /* --------------------------------------------------------------- torso */
+
+  // hips: a soft lathed trouser shape, so the shirt hem falls over a body and
+  // not over a box
+  const pelvis = put(
+    body,
+    profile([
+      [0.03, 0.775],
+      [0.108, 0.792],
+      [0.143, 0.832],
+      [0.15, 0.885],
+      [0.139, 0.945],
+      [0.118, 0.975],
+    ]),
+    pantsMat,
+    0,
+    0,
+    0,
+  );
+  pelvis.scale.set(build, 1, 0.9);
+
+  const torso = put(
+    body,
+    profile([
+      [0.02, 0.93],
+      [0.128, 0.942],
+      [0.139, 0.982],
+      [0.127, 1.035],
+      [0.137, 1.1],
+      [0.151, 1.17],
+      [0.162, 1.24],
+      [0.168, 1.3],
+      [0.162, 1.337],
+      [0.139, 1.36],
+      [0.098, 1.378],
+      [0.056, 1.39],
+    ]),
+    shirtMat,
+    0,
+    0,
+    0,
+  );
+  torso.scale.set(build, 1, 0.7);
+  // shirt hem: a soft band where the top meets the trousers
+  const hem = put(body, tor(0.134, 0.015, Math.PI * 2, 26), shirtDeep, 0, 0.958, 0);
+  hem.rotation.x = Math.PI / 2;
+  hem.scale.set(build * 1.02, 0.7, 1);
+
+  // neckline: a real collar with a V of shirt under it
+  put(body, limb(0.056, 0.05, 0.072, 18, 0.04), skin, 0, 1.348, 0).scale.z = 0.9;
+  const collar = put(body, tor(0.066, 0.013, Math.PI * 2, 22), shirtDeep, 0, 1.372, 0.002);
   collar.rotation.x = Math.PI / 2;
-  collar.scale.set(1.15, 0.86, 1);
-
-  /* head */
-  const head = joint(body, 0, headY, 0);
-  const skull = put(head, sph(0.124), skin, 0, 0, 0);
-  skull.scale.set(1.0, 1.04, 0.95);
-  const jaw = put(head, sph(0.099), skin, 0, -0.062, 0.014);
-  jaw.scale.set(0.92, 0.8, 0.94);
-  for (const sx of [-1, 1]) {
-    const ear = put(head, sph(0.03), skin, sx * 0.121, -0.006, -0.012);
-    ear.scale.set(0.45, 1.0, 0.85);
-    const blush = put(head, sph(0.032), std(0xdc8d7d, { rough: 0.9, opacity: 0.3 }), sx * 0.076, -0.04, 0.092);
-    blush.scale.set(1.1, 0.7, 0.28);
-    blush.castShadow = false;
+  collar.scale.set(build * 1.06, 0.86, 1);
+  if (spec.innerShirt !== undefined) {
+    const v = put(
+      body,
+      rbox(0.068, 0.072, 0.024, 0.012),
+      std(spec.innerShirt, { rough: 0.9 }),
+      0,
+      1.318,
+      0.096,
+    );
+    v.rotation.x = -0.14;
   }
 
-  const eyes = [
-    eye(head, 0.049, 0.012, 0.096, spec.eyes ?? 0x5b7a52, skin, 1.16),
-    eye(head, -0.049, 0.012, 0.096, spec.eyes ?? 0x5b7a52, skin, 1.16),
-  ];
-  for (const sx of [-1, 1]) {
-    const brow = put(head, rbox(0.06, 0.012, 0.015, 0.005), std(spec.hair, { rough: 0.9 }), sx * 0.049, 0.069, 0.101);
-    brow.rotation.z = -sx * 0.11;
-    brow.rotation.x = 0.14;
-  }
-  const nose = put(head, sph(0.019), skin, 0, -0.026, 0.116);
-  nose.scale.set(0.92, 0.86, 1.15);
-  const smile = new THREE.Mesh(tor(0.03, 0.0056, Math.PI * 0.8, 18), std(0xa9605a, { rough: 0.7 }));
-  smile.position.set(0, -0.06, 0.106);
-  smile.rotation.z = Math.PI + Math.PI * 0.1;
-  smile.rotation.x = 0.2;
-  head.add(smile);
-
-  if (spec.beard) {
-    const beard = put(head, sph(0.078), std(spec.hair, { rough: 1 }), 0, -0.062, 0.022);
-    beard.scale.set(0.96, 0.78, 0.86);
-  }
-
-  /* hair */
-  const hairMat = std(spec.hair, { rough: 0.9, env: 0.45 });
-  if (spec.hairStyle === "bob") {
-    const crown = put(head, new THREE.SphereGeometry(0.131, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat, 0, 0.006, -0.006);
-    crown.scale.set(1.0, 1.0, 1.0);
-    const back = put(head, sph(0.1), hairMat, 0, -0.036, -0.062);
-    back.scale.set(1.0, 0.98, 0.6);
+  /* cardigan: an open front, buttons down the placket, ribbed cuffs */
+  if (spec.innerShirt !== undefined) {
     for (const sx of [-1, 1]) {
-      const side = put(head, cap(0.026, 0.085, 14), hairMat, sx * 0.112, -0.05, -0.004);
-      side.rotation.z = sx * 0.04;
-      side.scale.set(1, 1, 0.85);
+      const seam = put(body, rbox(0.013, 0.38, 0.018, 0.006), shirtDeep, sx * 0.026 * build, 1.14, 0.104);
+      seam.rotation.x = -0.02;
+      seam.castShadow = false;
     }
-    const fringe = put(head, rbox(0.142, 0.052, 0.06, 0.026), hairMat, 0.008, 0.081, 0.08);
-    fringe.rotation.z = 0.13;
-    const sideSweep = put(head, rbox(0.078, 0.082, 0.055, 0.024), hairMat, -0.075, 0.068, 0.066);
-    sideSweep.rotation.z = -0.38;
-  } else {
-    put(head, new THREE.SphereGeometry(0.13, 26, 18, 0, Math.PI * 2, 0, Math.PI * 0.5), hairMat, 0, 0.006, -0.006).scale.set(1.03, 1.0, 1.02);
-    const quiff = put(head, sph(0.068), hairMat, 0.012, 0.1, 0.05);
-    quiff.scale.set(1.4, 1.25, 1.0);
-    quiff.rotation.z = 0.22;
-    for (const sx of [-1, 1]) {
-      put(head, rbox(0.024, 0.062, 0.05, 0.012), hairMat, sx * 0.112, -0.014, 0.02);
+    for (let i = 0; i < 3; i++) {
+      const btn = put(body, sph(0.0095, 14), cream, 0, 1.238 - i * 0.06, 0.112);
+      btn.scale.z = 0.55;
+      btn.castShadow = false;
     }
-    const nape = put(head, sph(0.09), hairMat, 0, -0.03, -0.06);
-    nape.scale.set(1.0, 0.85, 0.72);
   }
 
-  /* arms */
+  /* apron, for the one guarding the cake */
+  if (spec.apron) {
+    const apron = put(body, rbox(0.315 * build, 0.52, 0.038, 0.05), cream, 0, 1.0, 0.132);
+    apron.rotation.x = -0.02;
+    const bib = put(body, rbox(0.2, 0.17, 0.03, 0.03), cream, 0, 1.28, 0.116);
+    bib.rotation.x = -0.08;
+    for (const sx of [-1, 1]) {
+      const strap = put(body, limb(0.014, 0.016, 0.19, 12, 0), cream, sx * 0.075, 1.2, 0.125);
+      strap.rotation.x = -0.28;
+      strap.rotation.z = sx * 0.22;
+    }
+    const tie = put(body, tor(0.15 * build, 0.016, Math.PI * 2), cream, 0, 1.24, 0.012);
+    tie.rotation.x = Math.PI / 2;
+    tie.scale.set(1.07, 0.72, 1);
+    const pocket = put(body, rbox(0.15, 0.11, 0.022, 0.02), std(0xe9dcc2, { rough: 0.95 }), 0, 0.9, 0.155);
+    pocket.rotation.x = -0.05;
+    // a smudge of flour, from the story
+    const flour = put(body, sph(0.05, 18), std(0xfdf8ee, { rough: 1 }), 0.07, 1.06, 0.153);
+    flour.scale.set(1.2, 0.75, 0.1);
+    flour.castShadow = false;
+  }
+
+  /* ---------------------------------------------------------------- arms */
+
   const sleeveMat = spec.sleeve === "long" ? shirtMat : skin;
   const arms: THREE.Group[] = [];
   const forearms: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
-    const shoulder = joint(body, sx * 0.186 * build, shoulderY, 0);
-    shoulder.rotation.z = sx * 0.09;
-    put(shoulder, cap(0.056, 0.155, 18), shirtMat, 0, -0.09, 0);
-    const elbow = joint(shoulder, 0, -0.21, 0);
-    put(elbow, cap(0.046, 0.16, 18), sleeveMat, 0, -0.075, 0);
-    put(elbow, sph(0.048), sleeveMat, 0, 0, 0);
-    const hand = put(elbow, sph(0.05), skin, 0, -0.19, 0.008);
-    hand.scale.set(0.95, 1.12, 0.8);
+    const shoulder = joint(body, sx * 0.164 * build, shoulderY, 0);
+    shoulder.rotation.z = sx * 0.045;
+    // the sleeve starts inside the shoulder line, so arm and torso are one form
+    const upper = put(shoulder, limb(0.049, 0.042, 0.285, 22, 0.05), sleeveMat, 0, -0.285, 0);
+    upper.scale.z = 0.95;
+    const elbow = joint(shoulder, 0, -0.285, 0);
+    const fore = put(
+      elbow,
+      limb(0.04, 0.031, 0.255, 22, 0.04),
+      spec.sleeve === "long" ? shirtMat : skin,
+      0,
+      -0.255,
+      0,
+    );
+    fore.scale.z = 0.95;
     if (spec.sleeve === "long") {
-      const cuff = put(elbow, tor(0.044, 0.009, Math.PI * 2, 16), std(C.cream, { rough: 0.9 }), 0, -0.165, 0);
+      const cuff = put(elbow, tor(0.032, 0.008, Math.PI * 2, 18), shirtDeep, 0, -0.246, 0);
       cuff.rotation.x = Math.PI / 2;
+      cuff.castShadow = false;
     }
+    const h = hand(elbow, sx, skin);
+    h.position.set(0, -0.255, 0);
     arms.push(shoulder);
     forearms.push(elbow);
   }
 
-  /* legs */
-  const legs: THREE.Group[] = [];
-  const knees: THREE.Group[] = [];
+  /* ---------------------------------------------------------------- head */
+
+  const head = joint(body, 0, headY + 0.006, 0);
+
+  // one ovoid skull, with the jaw tucked into the lower third
+  const skull = put(head, sph(0.105, 36), skin, 0, 0.01, -0.002);
+  skull.scale.set(1.0, 1.12, 1.02);
+  const jaw = put(head, sph(0.09, 30), skin, 0, -0.05, 0.014);
+  jaw.scale.set(0.93, 0.84, 0.96);
+  put(head, sph(0.028, 20), skin, 0, -0.1, 0.045).scale.set(1.15, 0.74, 0.86);
+  // cheekbones: the planes that catch the key light
   for (const sx of [-1, 1]) {
-    const hip = joint(body, sx * 0.105 * build, hipY, 0);
-    put(hip, cap(0.076, 0.24, 18), pantsMat, 0, -0.17, 0);
-    const knee = joint(hip, 0, -0.38, 0);
-    put(knee, sph(0.061), pantsMat, 0, 0.015, 0);
-    put(knee, cap(0.057, 0.23, 18), pantsMat, 0, -0.155, 0);
-    const foot = put(knee, rbox(0.125, 0.09, 0.27, 0.038), shoeMat, 0, -0.344, 0.04);
-    foot.rotation.y = sx * 0.05;
-    legs.push(hip);
-    knees.push(knee);
+    put(head, sph(0.036, 20), skin, sx * 0.052, -0.032, 0.058).scale.set(1.0, 0.86, 0.78);
   }
+
+  for (const sx of [-1, 1]) {
+    const ear = put(head, sph(0.026, 20), skin, sx * 0.1, -0.004, -0.004);
+    ear.scale.set(0.4, 1.0, 0.78);
+    const inner = put(head, sph(0.016, 16), skinDeep, sx * 0.104, -0.004, 0.002);
+    inner.scale.set(0.3, 0.62, 0.62);
+    const blush = put(head, sph(0.028, 18), std(0xd98f80, { rough: 0.9, opacity: 0.2 }), sx * 0.068, -0.046, 0.078);
+    blush.scale.set(1.05, 0.6, 0.22);
+    blush.castShadow = false;
+    // a whisper of shadow in the socket, so the eye sits in the face
+    const sock = put(
+      head,
+      sph(0.032, 18),
+      std(tint(spec.skin, -0.05).getHex(), { rough: 0.8, opacity: 0.5 }),
+      sx * 0.042,
+      0.01,
+      0.077,
+    );
+    sock.scale.set(1.15, 0.72, 0.34);
+    sock.castShadow = false;
+  }
+
+  const eyes = [
+    eye(head, 0.038, 0.004, 0.079, spec.eyes ?? 0x5b7a52, skin, 1.0),
+    eye(head, -0.038, 0.004, 0.079, spec.eyes ?? 0x5b7a52, skin, 1.0),
+  ];
+  for (const sx of [-1, 1]) {
+    const brow = put(head, rbox(0.048, 0.009, 0.013, 0.0045), std(spec.hair, { rough: 0.92 }), sx * 0.039, 0.049, 0.085);
+    brow.rotation.z = sx * 0.16;
+    brow.rotation.x = 0.22;
+  }
+
+  // nose: a soft ridge running from the brow to a rounded tip
+  const nose = put(head, limb(0.011, 0.015, 0.05, 18, 0.1), skin, 0, -0.058, 0.096);
+  nose.rotation.x = -0.06;
+  put(head, sph(0.0125, 18), skin, 0, -0.036, 0.103).scale.set(1.05, 0.92, 1.0);
+  for (const sx of [-1, 1]) {
+    put(head, sph(0.008, 14), skin, sx * 0.0105, -0.038, 0.098).scale.set(1, 0.85, 0.9);
+    const n = put(head, sph(0.0026, 10), std(0x8a5b4c, { rough: 0.9 }), sx * 0.0095, -0.042, 0.1);
+    n.castShadow = false;
+  }
+
+  // lips: small, closed, a touch darker than the skin
+  const lipMat = std(tint(spec.skin, -0.09).getHex(), { rough: 0.7, env: 0.6 });
+  for (const sx of [-1, 1]) {
+    put(head, sph(0.0125, 16), lipMat, sx * 0.009, -0.057, 0.0905).scale.set(1.35, 0.4, 0.58);
+  }
+  put(head, sph(0.0165, 18), lipMat, 0, -0.0655, 0.0895).scale.set(1.4, 0.44, 0.6);
+  const mouthLine = new THREE.Mesh(tor(0.0135, 0.0024, Math.PI * 0.62, 16), std(0x8e4f49, { rough: 0.7 }));
+  mouthLine.position.set(0, -0.0615, 0.0935);
+  mouthLine.rotation.z = Math.PI + Math.PI * 0.19;
+  mouthLine.rotation.x = 0.25;
+  head.add(mouthLine);
+
+  if (spec.beard) {
+    const beard = put(head, sph(0.084, 26), std(spec.hair, { rough: 1 }), 0, -0.062, 0.024);
+    beard.scale.set(0.96, 0.78, 0.9);
+    const stache = put(head, rbox(0.056, 0.02, 0.028, 0.01), std(spec.hair, { rough: 1 }), 0, -0.052, 0.087);
+    stache.rotation.x = 0.16;
+    for (const sx of [-1, 1]) {
+      put(head, rbox(0.02, 0.062, 0.048, 0.01), std(spec.hair, { rough: 1 }), sx * 0.083, -0.032, 0.03);
+    }
+  }
+
+  /* ----------------------------------------------------------------- hair */
+
+  const hairMat = std(spec.hair, { rough: 0.88, env: 0.5 });
+  const hairDeep = std(tint(spec.hair, -0.07).getHex(), { rough: 0.9, env: 0.45 });
+  if (spec.hairStyle === "bob") {
+    // a heavy, rounded bob: crown, back mass, a curtain each side and a fringe
+    const crown = put(
+      head,
+      new THREE.SphereGeometry(0.111, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      hairMat,
+      0,
+      0.012,
+      -0.012,
+    );
+    crown.scale.set(1.05, 1.07, 1.06);
+    // a solid shell over the back half, so no scalp shows between the masses
+    const shell = put(
+      head,
+      new THREE.SphereGeometry(0.113, 34, 24, Math.PI, Math.PI, 0, Math.PI * 0.96),
+      hairMat,
+      0,
+      0.006,
+      -0.006,
+    );
+    shell.scale.set(1.04, 1.06, 1.04);
+    const back = put(head, sph(0.098, 28), hairMat, 0, -0.024, -0.046);
+    back.scale.set(1.03, 1.06, 0.9);
+    const nape = put(head, sph(0.085, 26), hairMat, 0, -0.088, -0.03);
+    nape.scale.set(1.0, 0.62, 0.8);
+    for (const sx of [-1, 1]) {
+      const side = put(head, limb(0.034, 0.046, 0.165, 22, 0.06), hairMat, sx * 0.085, -0.165, 0.002);
+      side.rotation.z = sx * 0.05;
+      side.rotation.x = -0.03;
+      side.scale.z = 0.92;
+    }
+    const f1 = put(head, rbox(0.125, 0.048, 0.07, 0.03), hairMat, -0.01, 0.07, 0.062);
+    f1.rotation.z = -0.1;
+    f1.rotation.x = 0.2;
+    const f2 = put(head, rbox(0.07, 0.052, 0.062, 0.026), hairMat, 0.058, 0.074, 0.05);
+    f2.rotation.z = 0.55;
+    f2.rotation.x = 0.1;
+    const f3 = put(head, rbox(0.055, 0.05, 0.058, 0.024), hairDeep, -0.066, 0.06, 0.05);
+    f3.rotation.z = -0.55;
+  } else {
+    const crown = put(
+      head,
+      new THREE.SphereGeometry(0.108, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      hairMat,
+      0,
+      0.012,
+      -0.012,
+    );
+    crown.scale.set(1.04, 1.05, 1.04);
+    const shell = put(
+      head,
+      new THREE.SphereGeometry(0.111, 34, 24, Math.PI, Math.PI, 0, Math.PI * 0.94),
+      hairMat,
+      0,
+      0.004,
+      -0.006,
+    );
+    shell.scale.set(1.04, 1.05, 1.04);
+    const back = put(head, sph(0.096, 26), hairMat, 0, -0.022, -0.042);
+    back.scale.set(1.0, 0.95, 0.86);
+    // a swept quiff, so the hair has direction rather than a helmet rim
+    const quiff = put(head, sph(0.055, 22), hairMat, 0.004, 0.082, 0.046);
+    quiff.scale.set(1.35, 0.92, 1.15);
+    quiff.rotation.z = 0.16;
+    for (const sx of [-1, 1]) {
+      const temple = put(head, rbox(0.022, 0.062, 0.05, 0.01), hairMat, sx * 0.092, 0.002, 0.016);
+      temple.rotation.z = sx * 0.06;
+      put(head, rbox(0.03, 0.03, 0.04, 0.012), hairDeep, sx * 0.07, 0.056, 0.06);
+    }
+  }
+
+  /* ------------------------------------------------------------ animation */
 
   let phase = 0;
   let blinkIn = 2 + Math.random() * 2.5;
@@ -276,7 +508,7 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
       const walk = m.moving ? Math.max(0.22, sp) : 0;
       phase += dt * (6.2 + walk * 4.6) * walk;
       const sw = Math.sin(phase);
-      const amp = 0.62 * walk;
+      const amp = 0.6 * walk;
 
       legs[0].rotation.x = sw * amp;
       legs[1].rotation.x = -sw * amp;
@@ -284,13 +516,13 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
       knees[1].rotation.x = Math.max(0, sw) * 0.85 * walk;
       arms[0].rotation.x = -sw * amp * 0.72;
       arms[1].rotation.x = sw * amp * 0.72;
-      forearms[0].rotation.x = 0.12 + Math.max(0, sw) * 0.35 * walk;
-      forearms[1].rotation.x = 0.12 + Math.max(0, -sw) * 0.35 * walk;
+      forearms[0].rotation.x = 0.08 + Math.max(0, sw) * 0.32 * walk;
+      forearms[1].rotation.x = 0.08 + Math.max(0, -sw) * 0.32 * walk;
 
-      const breathe = Math.sin(m.t * 1.7) * 0.012;
-      torso.scale.y = 1.42 + breathe;
-      torso.scale.x = 1.02 * build + breathe * 0.5;
-      head.position.y = headY + Math.abs(sw) * 0.012 * walk - breathe * 0.1;
+      const breathe = Math.sin(m.t * 1.7) * 0.5 + 0.5;
+      torso.scale.y = 1 + breathe * 0.012;
+      torso.position.y = breathe * 0.004;
+      head.position.y = headY + Math.abs(sw) * 0.012 * walk + breathe * 0.003;
       head.rotation.z = Math.sin(phase) * 0.02 * walk;
       body.position.y = Math.abs(Math.sin(phase)) * 0.016 * walk;
       head.rotation.y = Math.sin(m.t * 0.6) * 0.06 * (1 - walk);
@@ -301,8 +533,8 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
         blinkIn = 2.4 + Math.random() * 3.2;
       }
       blink = Math.max(0, blink - dt);
-      const lid = blink > 0 ? 0.12 : 1;
-      for (const e of eyes) e.scale.y = lid;
+      const open = blink > 0 ? 0.12 : 1;
+      for (const e of eyes) e.scale.y = open;
     },
   };
 }

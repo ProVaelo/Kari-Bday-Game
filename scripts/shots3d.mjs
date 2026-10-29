@@ -54,7 +54,7 @@ await page.evaluate(() => {
   window.__game.toast = null;
   const g = window.__game;
   const k = g.player.pos;
-  g.debugCam([k.x + 0.35, k.y + 1.2, k.z - 1.9], [k.x, k.y + 0.92, k.z]);
+  g.debugCam([k.x + 0.18, k.y + 1.44, k.z - 2.25], [k.x, k.y + 1.2, k.z]);
 });
 await shot("closeup-kari");
 await page.evaluate(() => {

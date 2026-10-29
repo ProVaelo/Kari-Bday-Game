@@ -272,7 +272,7 @@ export class Game3d {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.86;
+    renderer.toneMappingExposure = 1.02;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer = renderer;
 
@@ -280,7 +280,7 @@ export class Game3d {
     this.scene.environmentIntensity = 0.32;
     this.scene.fog = new THREE.Fog(0xd9e4dc, 52, 120);
 
-    this.camera = new THREE.PerspectiveCamera(46, 1, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 200);
 
     this.world = buildHomestead();
     this.scene.add(this.world.root);
@@ -458,6 +458,13 @@ export class Game3d {
   start() {
     if (this.phase !== "title") return;
     this.phase = "play";
+    // land the camera on the character at once instead of drifting down from
+    // the title orbit while the first line of dialogue is already playing
+    const t = new THREE.Vector3(this.player.pos.x, this.player.pos.y + 0.98, this.player.pos.z);
+    this.camPos.set(t.x + Math.sin(this.camYaw) * 3.95, t.y + 1.62, t.z + Math.cos(this.camYaw) * 3.95);
+    this.camLook.copy(t);
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
     this.onPhase("play");
     this.audio.startMusic();
     this.audio.waltz(0.2);
@@ -1358,10 +1365,12 @@ export class Game3d {
       this.camPos.lerp(pos, 1 - Math.exp(-dt * 2.2));
       this.camLook.lerp(new THREE.Vector3(cake.x, cake.y - 0.12, cake.z), damp);
     } else {
-      const target = new THREE.Vector3(this.player.pos.x, this.player.pos.y + 1.02, this.player.pos.z);
+      const target = new THREE.Vector3(this.player.pos.x, this.player.pos.y + 0.98, this.player.pos.z);
       const yaw = this.camYaw;
-      const dist = 6.1;
-      const height = 3.6;
+      // a low, close angle: the eye sits near the character's shoulder and the
+      // sky stays in frame, the way a life-sim camera frames a person
+      const dist = 3.95;
+      const height = 1.62;
       const desired = new THREE.Vector3(target.x + Math.sin(yaw) * dist, target.y + height, target.z + Math.cos(yaw) * dist);
       // keep the camera out of the buildings
       const blockedX = Math.abs(desired.x - -9) < 8.5 && Math.abs(desired.z - -12) < 6;
@@ -1397,7 +1406,7 @@ export class Game3d {
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
     this.camera.aspect = w / h;
-    this.camera.fov = w < 520 ? 56 : 46;
+    this.camera.fov = w < 520 ? 52 : 42;
     this.camera.updateProjectionMatrix();
   }
 

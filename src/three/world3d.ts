@@ -201,8 +201,11 @@ function addFarmhouse(root: THREE.Object3D, obstacles: Obstacle[]): { table: THR
   porchRoof.rotation.x = 0.05;
   // railing
   for (const sx of [-1, 1]) {
-    put(h, rbox(4.4, 0.12, 0.12, 0.04), std(C.houseTrim, { rough: 0.85 }), sx * 3.5, 1.42, 8.42);
-    for (let i = 0; i < 7; i++) put(h, rbox(0.08, 0.6, 0.08, 0.03), std(C.houseTrim, { rough: 0.85 }), sx * 1.7 + i * 0.55, 1.05, 8.42);
+    put(h, rbox(4.4, 0.11, 0.12, 0.04), std(C.houseTrim, { rough: 0.85 }), sx * 3.5, 1.4, 8.42);
+    put(h, rbox(4.4, 0.1, 0.11, 0.04), std(C.houseTrim, { rough: 0.85 }), sx * 3.5, 0.72, 8.42);
+    for (let i = 0; i < 7; i++) {
+      put(h, rbox(0.07, 0.72, 0.07, 0.028), std(C.houseTrim, { rough: 0.85 }), sx * 1.7 + i * 0.55, 1.02, 8.42);
+    }
   }
   // steps
   put(h, rbox(3.4, 0.18, 0.7, 0.05), std(C.stone, { rough: 0.95 }), 0.2, 0.36, 9.2);
@@ -566,30 +569,31 @@ export function buildHomestead(): Homestead {
   const spots: Record<string, Spot> = {};
 
   /* lighting: one warm key with soft shadows, a cool sky bounce, a gentle fill */
-  const hemi = new THREE.HemisphereLight(0xdfeeff, 0x6d7d4e, 0.42);
+  const hemi = new THREE.HemisphereLight(0xdfeeff, 0x6d7d4e, 0.34);
   root.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff0cf, 1.85);
+  const sun = new THREE.DirectionalLight(0xfff0cf, 2.35);
   sun.position.set(19, 26, 15);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -30;
-  sun.shadow.camera.right = 30;
-  sun.shadow.camera.top = 30;
-  sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.left = -26;
+  sun.shadow.camera.right = 26;
+  sun.shadow.camera.top = 26;
+  sun.shadow.camera.bottom = -26;
   sun.shadow.camera.near = 1;
   sun.shadow.camera.far = 90;
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   sun.shadow.radius = 2.2;
   root.add(sun);
-  const fill = new THREE.DirectionalLight(0xd6e7ff, 0.18);
-  fill.position.set(-16, 13, -18);
+  // bounce fill from the shady side: faces need shaping, not just ambient
+  const fill = new THREE.DirectionalLight(0xffe9d6, 0.42);
+  fill.position.set(-13, 11, -21);
   root.add(fill);
   root.add(sun.target);
 
   /* ground: gentle rolling meadow, coloured per-vertex, no texture at all */
   const size = 150;
-  const geo = new THREE.PlaneGeometry(size, size, 90, 90);
+  const geo = new THREE.PlaneGeometry(size, size, 150, 150);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
@@ -613,7 +617,9 @@ export function buildHomestead(): Homestead {
     const z = pos.getZ(i);
     const n =
       (Math.sin(x * 0.31 + 0.7) + Math.cos(z * 0.27 - 1.1) + Math.sin((x + z) * 0.13)) / 3 +
-      Math.sin(x * 0.9 - z * 0.7) * 0.14;
+      Math.sin(x * 0.9 - z * 0.7) * 0.14 +
+      Math.sin(x * 2.3 + z * 1.7) * 0.07 +
+      Math.cos(x * 4.1 - z * 3.3) * 0.035;
     tmp.copy(cA);
     if (n > 0.06) tmp.lerp(cC, Math.min(0.85, (n - 0.06) * 2.1));
     else if (n < -0.05) tmp.lerp(cB, Math.min(0.85, (-n - 0.05) * 2.1));
