@@ -3,18 +3,22 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Forty-One Candles — Kari's animated birthday roundup",
+  "description": "Forty-One Candles — Kari's 3D birthday roundup",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs",
-    "shots": "node scripts/shots-readme.mjs"
+    "shots": "node scripts/shots3d.mjs"
   },
   "devDependencies": {
+    "@types/three": "^0.186.0",
     "playwright": "^1.64.1",
     "typescript": "^5.6.0",
     "vite": "^7.0.0"
+  },
+  "dependencies": {
+    "three": "^0.186.1"
   }
 }

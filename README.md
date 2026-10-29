@@ -1,21 +1,21 @@
 # Forty-One Candles — Kari's Birthday Roundup
 
-A complete, fully animated birthday adventure for Android (installable web app).
-It's November 2nd. Eric has a surprise dinner planned for 6 PM, the cats have
-scattered across the homestead, and the whole flock is out of the coop — eight
-hens and Rambo the rooster. You are Kari. Round up the crew before cake.
+A complete, fully animated **3D** birthday adventure for Android (installable web
+app). It's November 2nd. Eric has a surprise dinner planned for 6 PM, the cats
+have scattered across the homestead, and the whole flock is out of the coop —
+eight hens and Rambo the rooster. You are Kari. Round up the crew before cake.
 
-Everything — characters, world, animation, music, sound — is drawn and
-synthesised at runtime. There are no image or audio files.
+Everything — the world, the characters, the animation, the music, the sound — is
+generated at runtime. There are no image, model or audio files in the build.
 
 ![title screen](artifacts/title.png)
 
 | | |
 |---|---|
-| ![porch](artifacts/gameplay.png) | ![herding](artifacts/herding.png) |
-| ![the album](artifacts/album.png) | ![the flock page](artifacts/album-flock.png) |
-| ![Belma](artifacts/belma.png) | ![finale](artifacts/finale.png) |
-| ![the wish](artifacts/finale-wish.png) | ![end screen](artifacts/portrait.png) |
+| ![the porch and the cake](artifacts/gameplay.png) | ![herding the flock](artifacts/herding.png) |
+| ![the album](artifacts/album.png) | ![the finale](artifacts/finale.png) |
+| ![Kari](artifacts/closeup-kari.png) | ![Garfield](artifacts/closeup-cat.png) |
+| ![Belma](artifacts/closeup-belma.png) | ![the wish](artifacts/wish.png) |
 
 ## Play on Android
 
@@ -31,59 +31,91 @@ are included, so the installed app works with no network.
 
 | Action | Touch | Keyboard |
 | --- | --- | --- |
-| Move | drag anywhere on the lower-left of the screen | WASD / arrow keys |
-| DO (take, pet, feed, talk, shoo) | big rust button, bottom right | Space / E / Enter |
-| CALL (pspsps — or send Belma) | round cream button | C / Q |
-| Pause (stops the clock and the score) | the small pause button beside the ribbon | Esc / P |
-| The album (both pages, help, settings, sound) | tap the ribbon, top left | tap the ribbon; Esc closes |
-| How to play | **Help** in the album footer | H / ? |
-| Volume (music / sound / ambience) and haptics | **Settings** in the album footer | Tab to the controls, then the sliders |
-| Mute | **Sound** in the album footer | M |
+| Walk | drag the stick in the lower left | WASD / arrow keys |
+| Ease along slowly (Ella needs this) | drag the stick a little | hold Shift |
+| DO — take, pet, feed, pick up, shoo | big rust paw, bottom right | Space / E / Enter |
+| CALL — send Belma, or call both brothers | round cream button | C / Q |
+| Turn the camera | drag anywhere on the scene | drag the mouse |
+| Pause (stops the clock and the score) | the small pause button | Esc / P |
+| The album | tap the ribbon, top left | Esc closes |
+| How to play | **Help** in the accessible control bar | H / ? |
+| Mute | **Sound** in the accessible control bar | M |
 
-Tap dialogue boxes to advance. In the finale, hold the button to breathe in and
-let go to blow the candles out one at a time — all 41 of them, counted in the
-corner — then pick one of three wishes. The album remembers it.
+At six the cake is waiting. Hold the paw to breathe in, let go to blow out all
+forty-one candles one at a time, then pick one of three wishes. The album
+remembers it.
 
-Leaving the tab pauses the round, and the pause card offers Resume, Settings
-and How to play. Every primary control also exists as a real button in the page
-(press Tab to open the control panel), with native faders for the mix, and the
-ribbon's news, each line of dialogue and the pause state are announced through
-a live region, so the game can be played with a keyboard and a screen reader
-alone.
+Every primary control also exists as a real button in the page (press Tab to
+open the control bar), and each find, each line of dialogue and the pause state
+are announced through a live region, so the round can be played with a keyboard
+and a screen reader alone.
 
 ## The cast
 
 - **Kari** — 41 today. Dirty blonde, thin, cardigan, endless patience.
-- **Eric** — her boyfriend and partner. Tall, medium build, brown hair, flour on
-  his apron. Guarding the cake.
-- **Belma** — a brindle Mountain Cur with a proper dog build: deep chest, tuck-
-  up, jointed legs, wedge head and long muzzle. Opened the coop gate "helping".
-  Now your herding partner; press CALL near the flock to send her.
+- **Eric** — her boyfriend and partner. Tall, brown hair and beard, flour on his
+  apron. Guarding the cake.
+- **Belma** — a brindle Mountain Cur with a proper dog build: deep chest, tuck-up,
+  jointed legs, wedge head and long muzzle. Opened the coop gate "helping".
+  Now your herding partner; press CALL and she drives the flock to the run.
 - **Garfield** — orange tabby. Moves only for lasagna.
 - **Charles & Max** — the black-and-white brothers. Bolt if you crowd them; call
-  when both are inside the ring.
-- **Pree Pree** — tiny brown tiger tabby kitten (warm brown coat banded with
-  black, cream belly and ringed tail). Hides in the pond reeds; stand still.
-- **Pheoby** — seal-point Himalayan queen, ivory coat with a dark mask, ears,
-  legs and tail. Needs the feather wand from the hay bale.
+  when both are close.
+- **Pree Pree** — tiny brown tiger tabby kitten. Hides in the pond reeds; stand
+  still and she'll peek out.
+- **Pheoby** — seal-point Himalayan queen. Needs the feather wand from the hay
+  barn.
 - **Ella** — gray tabby and skittish. Walk, never run.
 - **Frank** — Persian. Exactly three pets, on the porch bench.
 - **The flock** — eight hens (Henrietta the black-and-white, Nugget and Maple
   the golden, Biscuit, Pip and Dumpling the black, Cheddar and Waffles the
-  lavender brown) plus **Rambo**, the red-and-black rooster. Herd them all
-  through the coop gate.
+  lavender brown) plus **Rambo**, the red-and-black rooster. Herd them all down
+  the run into the coop.
 
 ### The album
 
-Tap the ribbon and the roundup opens as a book: one page for the seven cats,
-one for the nine birds, each with a drawn portrait, a name and a breed. Being
-close to a wild cat — or to a loose hen — files them in as *met*; gathering
-them turns the card *found* and unlocks the line of writing underneath. A find
-also flips a card in mid-round, prints in the ribbon, and plays that
-character's own five notes: all sixteen are different. The wish from the finale
-is printed at the top of the page, so the keepsake outlives the round.
+Tap the ribbon and the roundup opens as a paper book: one page for the seven
+cats, one for the nine birds, each with a portrait rendered from the actual 3D
+model, a name and a breed. Being close to a wild cat files them in as *met*;
+gathering them turns the card *found* and unlocks the line of writing underneath.
+Every character has their own five-note motif. The wish from the finale is
+printed at the top of the page, so the keepsake outlives the round.
 
-Full story, rules, level design and animation notes: [DESIGN.md](DESIGN.md).
+Full story, rules and level design: [DESIGN.md](DESIGN.md).
+
+## How the 3D is built
+
+The whole game is drawn in real time by three.js on WebGL 2 — no exported
+engine project, no binary art, one codebase that installs as a PWA.
+
+- **The look.** Every surface is a smooth, untextured matte material lit by one
+  warm key light with soft shadows, a cool sky bounce and a small studio
+  environment map. Nothing is flat-shaded, nothing carries a photo texture: the
+  clean, rounded, clay-like read comes from capsule and sphere geometry, generous
+  bevels and colour that lives in the material rather than a map. ACES tone
+  mapping keeps highlights soft instead of clipping them to white.
+- **The characters.** People, cats, birds and the dog are assembled from jointed
+  geometry — ellipsoid ribcages, capsule limbs with filled knee and elbow
+  joints, skulls with a squared jaw, hooded eyes with an iris, a pupil and a
+  catchlight. They idle-breathe, blink, wag, peck, fold into a loaf when they
+  sit, and turn to face where they're going. Coats are built from soft patches
+  and bands rather than rings, so a tabby still reads as one animal.
+- **The world.** A farmhouse with porch, gable, attic window and flower boxes;
+  a fenced kitchen garden; a coop with a fenced run; a hay barn; a pond with
+  reeds, lilies, ripples and butterflies; oaks that shed leaves; a stone path
+  network; clouds that drift; and a sky that warms from late afternoon to the
+  moment the lamps come on. The porch is a real 0.67 m deck you walk up, and
+  buildings are keep-out volumes rather than decoration.
+- **The light.** The clock drives the sky: as the round runs from 5:12 to six,
+  the key light drops and warms, the horizon turns apricot and the windows pick
+  up their glow.
+- **The portraits.** Each album card is a real render of that character, posed
+  and lit in a throwaway scene at boot, so the album can never drift out of sync
+  with the cast.
+- **The sound.** Unchanged from the original build and still synthesised live: a
+  five-stem waltz that fills in as the round does, an ambience bed of wind,
+  birdsong, frogs and coop muttering, ducking under dialogue, and twenty sounds
+  with three cluck shapes and alternating footfalls.
 
 ## Develop
 
@@ -96,33 +128,23 @@ npm run icons      # regenerate the PWA icons
 npm run shots      # regenerate the screenshots in artifacts/ (dev server must be up)
 ```
 
-Development-only scene jumps (useful while working on art):
+`npm run shots` drives the running game in a headless browser via Playwright and
+rewrites every image the top of this file embeds. It needs Playwright's browser
+once: `npx playwright install chromium`.
 
+The stage jumps from the 2D build are gone; to inspect a moment, use the dev
+hook in the console:
+
+```js
+__game.debugCam([x, y, z], [lookX, lookY, lookZ]); // free camera
+__game.clearDebugCam();
 ```
-/?scene=garden   /?scene=hens   /?scene=pond
-/?scene=cats     /?scene=finale /?scene=wish /?scene=end
-```
-
-These are compiled out of production builds.
-
-`npm run shots` drives the running game in a headless browser and rewrites
-every image the top of this file embeds. It needs Playwright's browser once:
-`npx playwright install chromium` (on Linux, `--with-deps` as well for the
-system libraries Playwright expects).
 
 ## Tech
 
-- Canvas 2D, hand-rolled engine (fixed camera follow, particle system,
-  gesture-friendly input, PWA offline cache).
-- The homestead is painted once into a 1.6× offscreen canvas; characters are
-  drawn as animated vector shapes every frame — smooth bezier silhouettes,
-  tapered tubes for limbs and tails, layered gradients for volume, and coat,
-  fur and feather detail clipped to each body. No rectangles, no stick limbs.
-- Music and SFX come from a small WebAudio synthesiser: a five-stem waltz that
-  fills in as the round does (pad and shaker, melody at the first find, a
-  counter-melody past half, a drone under the finale), an ambience bed (wind,
-  birdsong, frogs at dusk, the coop muttering), 6 dB of ducking under dialogue
-  and fanfares, and a music-box reprise on the end card — plus 20 sounds, with
-  three cluck shapes and two alternating footfalls so repetition never becomes a
-  metronome. Music, sound and ambience each have a fader in the settings sheet.
-- No runtime dependencies beyond the build tooling.
+- three.js on WebGL 2, TypeScript, Vite. No other runtime dependencies.
+- Two stacked canvases: the 3D scene at device resolution, and a 2D HUD canvas
+  for crisp type, floating name tags and the touch chrome. Panels are real DOM.
+- The simulation (cats, flock, dog, interactions, finale, clock) is ordinary
+  TypeScript with no engine: seek, flock, shoo, herd, and a scripted final scene.
+- Audio is a small WebAudio synthesiser; no sound files.

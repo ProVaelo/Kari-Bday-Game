@@ -1,5 +1,5 @@
 /* Offline support for the installed Android app. */
-const CACHE = "forty-one-candles-v1";
+const CACHE = "forty-one-candles-v2";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

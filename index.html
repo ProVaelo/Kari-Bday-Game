@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <title>Forty-One Candles — Kari's Birthday Roundup</title>
-    <meta name="description" content="A cozy animated birthday adventure: round up seven cats and nine chickens before Kari's 6 PM party." />
+    <meta
+      name="description"
+      content="A cosy 3D birthday adventure: round up seven cats and nine chickens across the homestead before Kari's six o'clock party."
+    />
     <meta name="theme-color" content="#2b1c17" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" href="/icon-192.png" />
@@ -18,51 +21,120 @@
     />
   </head>
   <body>
-    <div id="stage">
-      <canvas id="game" aria-hidden="true"></canvas>
+    <div id="app">
+      <canvas id="scene3d" aria-hidden="true"></canvas>
+      <canvas id="hud3d" aria-hidden="true"></canvas>
       <noscript>This game needs JavaScript enabled.</noscript>
 
-      <!--
-        The canvas is not the only interface. These are real buttons and
-        controls, clipped until something inside is focused (Tab reveals the
-        panel at the bottom), wired to the same handlers as the touch chrome.
-      -->
-      <div id="a11y" role="group" aria-label="Game controls">
-        <h2 class="a11y-title">Controls</h2>
-        <p id="a11y-status" class="sr-only"></p>
-        <div class="a11y-row">
-          <button id="a-play" type="button">Play</button>
-          <button id="a-verb" type="button" hidden>Do</button>
-          <button id="a-call" type="button" hidden>Call</button>
-          <button id="a-album" type="button" hidden>Album</button>
-          <button id="a-pause" type="button" aria-keyshortcuts="Escape P" hidden>Pause</button>
-          <button id="a-help" type="button" aria-keyshortcuts="H" hidden>How to play</button>
-          <button id="a-sound" type="button" aria-pressed="true">Sound on</button>
-        </div>
-        <div id="a-walk" class="a11y-row" hidden>
-          <span class="a11y-label">Walk</span>
-          <button type="button" data-move="ArrowUp" aria-label="Walk up">Up</button>
-          <button type="button" data-move="ArrowLeft" aria-label="Walk left">Left</button>
-          <button type="button" data-move="ArrowDown" aria-label="Walk down">Down</button>
-          <button type="button" data-move="ArrowRight" aria-label="Walk right">Right</button>
-        </div>
-        <div id="a-wish" class="a11y-row" hidden>
-          <span class="a11y-label">Make a wish</span>
-          <button type="button" data-wish="0">Wish 1</button>
-          <button type="button" data-wish="1">Wish 2</button>
-          <button type="button" data-wish="2">Wish 3</button>
-        </div>
-        <fieldset id="a-settings">
-          <legend>Sound and motion</legend>
-          <label>Music <input id="a-music" type="range" min="0" max="100" step="5" value="100" /></label>
-          <label>Sound <input id="a-sfx" type="range" min="0" max="100" step="5" value="100" /></label>
-          <label>Ambience <input id="a-amb" type="range" min="0" max="100" step="5" value="100" /></label>
-          <label><input id="a-motion" type="checkbox" /> Reduced motion</label>
-          <label id="a-haptics-row"><input id="a-haptics" type="checkbox" /> Haptics</label>
-        </fieldset>
+      <div id="ui">
+        <section id="title" class="panel card" aria-labelledby="title-h">
+          <p class="eyebrow">November 2nd · the homestead</p>
+          <h1 id="title-h">Forty-One <span>Candles</span></h1>
+          <p class="lede">
+            Eric has dinner planned for six. Seven cats and nine chickens have other ideas. Round up the
+            whole crew, then blow out every candle.
+          </p>
+          <div class="row">
+            <button id="play" class="btn primary" type="button">Start the round</button>
+            <button id="title-album" class="btn ghost" type="button">The cast</button>
+          </div>
+          <p class="fine">
+            Drag to walk · the paw is DO · the round button calls Belma · drag the sky to turn the camera
+          </p>
+        </section>
+
+        <section id="album" class="panel sheet hidden" aria-labelledby="album-h">
+          <header class="sheet-head">
+            <div>
+              <p class="eyebrow">the roundup, remembered</p>
+              <h2 id="album-h">The album</h2>
+            </div>
+            <div class="tabs" role="tablist" aria-label="Album pages">
+              <button id="tab-cats" class="tab active" type="button" role="tab" aria-selected="true">
+                Seven cats
+              </button>
+              <button id="tab-hens" class="tab" type="button" role="tab" aria-selected="false">
+                Nine birds
+              </button>
+            </div>
+            <button id="album-close" class="btn ghost small" type="button">Close</button>
+          </header>
+          <p id="album-wish" class="wish-line"></p>
+          <div id="album-grid" class="grid" role="list"></div>
+          <p id="album-note" class="fine center"></p>
+        </section>
+
+        <section id="wish" class="panel card hidden" aria-labelledby="wish-h">
+          <p class="eyebrow">every candle out</p>
+          <h2 id="wish-h">Make a wish</h2>
+          <p class="lede">Pick one. It keeps.</p>
+          <div id="wish-cards" class="wishes"></div>
+        </section>
+
+        <section id="end" class="panel card hidden" aria-labelledby="end-h">
+          <p class="eyebrow">happy birthday, kari</p>
+          <h2 id="end-h">Forty-one, and everyone home</h2>
+          <p id="end-wish" class="wish-quote"></p>
+          <p id="end-meta" class="fine"></p>
+          <div class="row">
+            <button id="again" class="btn primary" type="button">Play again</button>
+            <button id="end-album" class="btn ghost" type="button">The album</button>
+          </div>
+        </section>
+
+        <section id="help" class="panel card hidden" aria-labelledby="help-h">
+          <p class="eyebrow">how to play</p>
+          <h2 id="help-h">The roundup</h2>
+          <ul class="rules">
+            <li><strong>Walk</strong> with the stick in the lower left, WASD, or the arrow keys. Hold Shift to ease along slowly.</li>
+            <li><strong>DO</strong> is the big paw: pet, feed, take, pick up, or shoo whatever the ribbon names.</li>
+            <li><strong>CALL</strong> sends Belma after the flock, or brings both brothers when they are close.</li>
+            <li>Ella spooks at fast feet. Pree Pree needs you to stand still. Garfield wants the lasagna from the porch. Pheoby wants the wand from the hay barn. Frank counts exactly three pets.</li>
+            <li>Herd the nine birds down the run into the coop. Every find lands in the album.</li>
+            <li>At six the cake is waiting: hold the paw to breathe in, let go to blow out all forty-one candles.</li>
+          </ul>
+          <div class="row">
+            <button id="help-close" class="btn primary" type="button">Back</button>
+            <button id="help-mute" class="btn ghost" type="button" aria-pressed="false">Sound on</button>
+          </div>
+        </section>
+
+        <section id="pause" class="panel card hidden" aria-labelledby="pause-h">
+          <h2 id="pause-h">Paused</h2>
+          <p class="lede">The clock and the score are stopped. Nothing happens without you.</p>
+          <div class="row">
+            <button id="resume" class="btn primary" type="button">Resume</button>
+            <button id="pause-help" class="btn ghost" type="button">How to play</button>
+            <button id="pause-album" class="btn ghost" type="button">The album</button>
+          </div>
+        </section>
       </div>
+
+      <!--
+        The canvas is not the only interface. These are real buttons wired to the
+        same handlers as the drawn chrome, so the round can be played with a
+        keyboard and a screen reader alone.
+      -->
+      <div id="a11y" aria-label="Game controls">
+        <h2 class="sr-only">Controls</h2>
+        <div class="a11y-row">
+          <button id="a-do" type="button" hidden>Do</button>
+          <button id="a-call" type="button" hidden>Call Belma</button>
+          <button id="a-album" type="button" hidden>Album</button>
+          <button id="a-pause" type="button" hidden>Pause</button>
+          <button id="a-help" type="button" aria-keyshortcuts="H">How to play</button>
+          <button id="a-mute" type="button" aria-pressed="false">Sound on</button>
+        </div>
+        <div class="a11y-row" id="a-walk">
+          <span class="a11y-label">Walk</span>
+          <button type="button" data-move="ArrowUp">Forward</button>
+          <button type="button" data-move="ArrowLeft">Left</button>
+          <button type="button" data-move="ArrowDown">Back</button>
+          <button type="button" data-move="ArrowRight">Right</button>
+        </div>
+      </div>
+      <div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
     </div>
-    <div id="a11y-live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/main3d.ts"></script>
   </body>
 </html>

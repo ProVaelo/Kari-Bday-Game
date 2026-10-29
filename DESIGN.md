@@ -1,5 +1,12 @@
 # Forty-One Candles — Design Bible
 
+> **Note on the build.** The game was rebuilt visually from scratch in real-time
+> 3D: the homestead is now a walkable three-dimensional place and every character
+> is a modelled, rigged, animated figure with its own idle life. The rules,
+> story, characters, pacing and sound design below are unchanged — this document
+> remains the source of truth for how a round works. For how the 3D is put
+> together, see the "How the 3D is built" section of the README.
+
 > **Logline.** It's November 2nd, Kari turns 41, and Eric has a surprise dinner
 > planned for six o'clock. All seven cats are missing and nine hens are loose in
 > the barnyard. Round up the whole ridiculous family before the candles are lit.

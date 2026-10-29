@@ -1,0 +1,207 @@
+/**
+ * The look of the homestead.
+ *
+ * Everything is built from smooth primitives — capsules, spheres, rounded
+ * boxes — with matte, untextured materials and a soft studio environment. That
+ * is the whole trick behind the Sims-like read: no visible texture detail, no
+ * flat-shaded facets, generous roundness, and lighting that wraps around a
+ * shape instead of stamping an outline on it.
+ */
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+/** A warm, clean palette: painted-wood farmhouse colours, meadow greens. */
+export const C = {
+  // world
+  grass: 0x7fa95a,
+  grassDeep: 0x62894a,
+  grassLight: 0x9cc074,
+  soil: 0x6d4b38,
+  stone: 0xb5a894,
+  stoneDark: 0x9b8e7b,
+  wood: 0xb08355,
+  woodDark: 0x8a6440,
+  woodLight: 0xd9b98c,
+  house: 0xe4d2b6,
+  houseTrim: 0xf7eedb,
+  roof: 0xa8573f,
+  roofDark: 0x8c4633,
+  shutter: 0x7f9166,
+  window: 0xffe4ad,
+  barn: 0xb86a4c,
+  coop: 0xd8a86b,
+  water: 0x6fb6bd,
+  waterDeep: 0x4a92a1,
+  hay: 0xdcc073,
+  foliage: 0x6f9a58,
+  foliageLight: 0x86b067,
+  foliageDeep: 0x577f46,
+  flowerA: 0xe8a7b4,
+  flowerB: 0xf2d98b,
+  flowerC: 0xb7a5d6,
+  sky: 0xbfe2f2,
+  skyLow: 0xfbe9d2,
+  sun: 0xfff2d0,
+  shadow: 0x2c1f18,
+
+  // people
+  skin: 0xf0c3a3,
+  skinDeep: 0xd9a381,
+  hairBlonde: 0xcfa463,
+  hairBrown: 0x6a4632,
+  denim: 0x5d7392,
+  denimDark: 0x4c5f79,
+  cream: 0xf7e9cf,
+  rust: 0xc4694a,
+  rustDark: 0xa04f35,
+  sage: 0x7f9166,
+  gold: 0xe8c46b,
+  ink: 0x2a1a14,
+
+  // animals
+  orange: 0xe08a45,
+  orangeDeep: 0xb96a2f,
+  black: 0x3a3330,
+  white: 0xf6f0e6,
+  gray: 0x9a9691,
+  brown: 0x8d6444,
+  brownDeep: 0x654630,
+  ivory: 0xece0cd,
+  brindle: 0x9a6a42,
+  comb: 0xc0433c,
+  beak: 0xe3a33f,
+} as const;
+
+export interface MatOpts {
+  rough?: number;
+  metal?: number;
+  emissive?: number;
+  emissiveIntensity?: number;
+  opacity?: number;
+  env?: number;
+  side?: THREE.Side;
+}
+
+const mats = new Map<string, THREE.MeshStandardMaterial>();
+
+/** Matte-ish standard material, cached so the cast shares its surfaces. */
+export function std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial {
+  const key = `${color}|${o.rough ?? 0.82}|${o.metal ?? 0}|${o.emissive ?? 0}|${o.emissiveIntensity ?? 1}|${o.opacity ?? 1}|${o.env ?? 0.55}|${o.side ?? 0}`;
+  const hit = mats.get(key);
+  if (hit) return hit;
+  const m = new THREE.MeshStandardMaterial({
+    color,
+    roughness: o.rough ?? 0.82,
+    metalness: o.metal ?? 0,
+    envMapIntensity: o.env ?? 0.55,
+    side: o.side ?? THREE.FrontSide,
+  });
+  if (o.emissive !== undefined) {
+    m.emissive = new THREE.Color(o.emissive);
+    m.emissiveIntensity = o.emissiveIntensity ?? 1;
+  }
+  if (o.opacity !== undefined && o.opacity < 1) {
+    m.transparent = true;
+    m.opacity = o.opacity;
+    m.depthWrite = false;
+  }
+  mats.set(key, m);
+  return m;
+}
+
+/** Velvet-fur material: same smooth read, but it catches a little more light. */
+export const fur = (color: number, rough = 0.95) => std(color, { rough, env: 0.35 });
+export const metal = (color: number) => std(color, { rough: 0.35, metal: 0.85, env: 1 });
+
+/**
+ * Soft studio reflections. Without this, a smooth matte sphere reads as flat
+ * cardboard; with it, every curve picks up a gentle gradient exactly like the
+ * clay characters in a modern life sim.
+ */
+export function studioEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const scene = new RoomEnvironment();
+  const tex = pmrem.fromScene(scene, 0.045).texture;
+  scene.dispose();
+  pmrem.dispose();
+  return tex;
+}
+
+const geos = new Map<string, THREE.BufferGeometry>();
+function memo(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  const hit = geos.get(key);
+  if (hit) return hit;
+  const g = make();
+  geos.set(key, g);
+  return g;
+}
+
+export const sph = (r: number, seg = 28) =>
+  memo(`s:${r}:${seg}`, () => new THREE.SphereGeometry(r, seg, Math.max(8, Math.round(seg * 0.7))));
+
+export const cap = (r: number, len: number, seg = 20) =>
+  memo(`c:${r}:${len}:${seg}`, () => new THREE.CapsuleGeometry(r, len, 6, seg));
+
+export const box = (w: number, h: number, d: number) =>
+  memo(`b:${w}:${h}:${d}`, () => new THREE.BoxGeometry(w, h, d));
+
+export const rbox = (w: number, h: number, d: number, r = 0.04, seg = 4) =>
+  memo(`rb:${w}:${h}:${d}:${r}:${seg}`, () => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2, h / 2, d / 2)));
+
+export const cyl = (rt: number, rb: number, h: number, seg = 24) =>
+  memo(`cy:${rt}:${rb}:${h}:${seg}`, () => new THREE.CylinderGeometry(rt, rb, h, seg, 1));
+
+export const cone = (r: number, h: number, seg = 20) =>
+  memo(`co:${r}:${h}:${seg}`, () => new THREE.ConeGeometry(r, h, seg, 1));
+
+export const tor = (r: number, tube: number, arc = Math.PI * 2, seg = 24) =>
+  memo(`t:${r}:${tube}:${arc}:${seg}`, () => new THREE.TorusGeometry(r, tube, 8, seg, arc));
+
+/**
+ * Adds a mesh to a parent at a position, with the shadow flags every solid
+ * object in this scene wants.
+ */
+export function put(
+  parent: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  material: THREE.Material,
+  x = 0,
+  y = 0,
+  z = 0,
+): THREE.Mesh {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+
+/** A pivot you can animate; the mesh inside does not have to sit at its origin. */
+export function joint(parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+
+export function shadowsOn(root: THREE.Object3D) {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
+  return root;
+}
+
+/** Slightly random, stable-to-look-at colour variation for foliage. */
+export function tint(color: number, amount: number): THREE.Color {
+  const c = new THREE.Color(color);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  c.setHSL(hsl.h, hsl.s, Math.min(1, Math.max(0, hsl.l + amount)));
+  return c;
+}
