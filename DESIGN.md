@@ -38,7 +38,7 @@ pace, then drives the flock home with Belma. Every animal has an opinion:
 
 - Garfield will not move without lasagna.
 - Pheoby will not descend from the fence for anything less than the feather wand.
-- The tuxedo brothers must be called together or not at all.
+- The tabby brothers must be called together or not at all.
 - Ella trusts slow feet only.
 - Pree Pree is a rumour in the reeds until you stand perfectly still.
 - Frank requires exactly three pets. He is counting.
@@ -113,9 +113,9 @@ the same herding logic at a slightly larger scale.
 - **Look:** a real dog silhouette — deep chest with a tuck-up, level back and
   sloping croup, jointed legs with hocks and toes, a wedge head with a defined
   brow, long level muzzle and black nose leather, pendulous triangular ears.
-  Warm brown brindle coat with soft irregular stripes, tan muzzle and legs,
-  white chest, blaze, paws and tail tip; red polka-dot bandana; party hat in
-  the finale.
+  Fawn coat threaded with fine, broken black brindle, a darker mask around the
+  eyes, tan muzzle and legs, white chest, blaze, paws and tail tip; red
+  polka-dot bandana; party hat in the finale.
 - **Animation:** trot with fast tail wag, sit, sniff, bark, pant, herd (ears
   back, low run), guilty face (unchanged, but you know).
 - **Gameplay:** follows Kari, barks, and on CALL in the barnyard becomes a
@@ -124,10 +124,10 @@ the same herding logic at a slightly larger scale.
 ### The seven cats
 | Cat | Coat | Build | Signature |
 | --- | --- | --- | --- |
-| Garfield | orange tabby, cream chest | big, heavy | mackerel stripes, sleeps on the sun-warm flagstone; Zzz particles |
-| Charles | black-and-white tuxedo | lean | plays tag with Max; white bib, blaze and socks |
-| Max | black-and-white tuxedo | lean | same, different rng patches |
-| Pree Pree | small brown tiger tabby | tiny (0.72×) | warm brown coat with dense black banding, cream belly and chin, ringed tail; only eyes and rustling reeds until she trusts you |
+| Garfield | orange mackerel tabby, white chest and paws | big, heavy | dense mackerel stripes, sleeps on the sun-warm flagstone; Zzz particles |
+| Charles | white with a gray-brown tabby mantle | lean | plays tag with Max; dark cap, mantle and tail over a white bib, face and socks |
+| Max | gray-brown mackerel tabby | lean | white bib, chin and paws; same build as Charles, opposite amount of white |
+| Pree Pree | small smoke-brown mackerel tabby | tiny (0.72×) | cool gray-brown coat with dense black banding, white chin, bib and toes, oversized ears and ringed tail; only eyes and rustling reeds until she trusts you |
 | Pheoby | seal-point Himalayan | tall, elegant | ivory body, dark seal mask, ears, legs and tail, blue eyes; sits on the garden fence, tail flick, slow blink |
 | Ella | gray tabby with white socks | slim | skittish, flees fast movement |
 | Frank | cream Persian | round, fluffy | flat face, grumpy brows, purr meter |

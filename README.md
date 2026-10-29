@@ -60,14 +60,18 @@ alone.
 - **Kari** — 41 today. Dirty blonde, thin, cardigan, endless patience.
 - **Eric** — her boyfriend and partner. Tall, medium build, brown hair, flour on
   his apron. Guarding the cake.
-- **Belma** — a brindle Mountain Cur with a proper dog build: deep chest, tuck-
-  up, jointed legs, wedge head and long muzzle. Opened the coop gate "helping".
+- **Belma** — a fawn brindle Mountain Cur with fine black striping, a white
+  chest, blaze, paws and tail tip, and a proper dog build: deep chest, tuck-up,
+  jointed legs, wedge head and long muzzle. Opened the coop gate "helping".
   Now your herding partner; press CALL near the flock to send her.
-- **Garfield** — orange tabby. Moves only for lasagna.
-- **Charles & Max** — the black-and-white brothers. Bolt if you crowd them; call
-  when both are inside the ring.
-- **Pree Pree** — tiny brown tiger tabby kitten (warm brown coat banded with
-  black, cream belly and ringed tail). Hides in the pond reeds; stand still.
+- **Garfield** — orange mackerel tabby with a white chest and paws. Moves only
+  for lasagna.
+- **Charles & Max** — the tabby brothers. Charles is white with a gray-brown
+  tabby mantle and cap; Max is a gray-brown mackerel with a white bib and paws.
+  Bolt if you crowd them; call when both are inside the ring.
+- **Pree Pree** — tiny smoke-brown mackerel tabby (dark banding over a cool
+  gray-brown coat, white chin, bib and toes, big ears, ringed tail). Hides in
+  the pond reeds; stand still.
 - **Pheoby** — seal-point Himalayan queen, ivory coat with a dark mask, ears,
   legs and tail. Needs the feather wand from the hay bale.
 - **Ella** — gray tabby and skittish. Walk, never run.

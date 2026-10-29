@@ -148,9 +148,12 @@ if (kept !== "That we get one more photo") {
 // The cats scene starts with the whole crew gathered, so this is the crew
 // page at its most complete, stamp and all. The tap is asserted rather than
 // assumed: a silent miss would quietly ship a screenshot of the homestead.
-// Clear the join toast first; it would otherwise show, half cut off, under
-// the album's bottom edge.
-await page.evaluate(() => window.__game.notes.clear());
+// The world freezes behind the sheet, so a live join floater would stay there
+// forever. Clear both the queue and any floaters before opening the album.
+await page.evaluate(() => {
+  window.__game.notes.clear();
+  window.__game.floats.length = 0;
+});
 await page.waitForTimeout(300);
 await page.mouse.click(120, 40);
 await page.waitForTimeout(600);

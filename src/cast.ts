@@ -9,7 +9,7 @@
 import { type Ctx, TAU, clamp, ell, flame, heart, rgba, shade } from "./paint";
 
 export type Facing = "down" | "up" | "left" | "right";
-export type CatKind = "orange" | "tuxedo" | "brown" | "gray" | "himalayan" | "persian";
+export type CatKind = "orange" | "tuxedo" | "mackerel" | "piebald" | "brown" | "gray" | "himalayan" | "persian";
 export type CarryItem = "lasagna" | "wand" | null;
 
 type P = [number, number];
@@ -1025,8 +1025,12 @@ interface CatCoat {
   nose: string;
   inner: string;
   pattern: "tabby" | "tuxedo" | "patches" | "points" | "solid";
-  /** Denser, darker banding — the brown tiger tabby. */
+  /** Denser, darker banding — Pree Pree's mackerel tabby. */
   tiger?: boolean;
+  /** Mackerel banding without Pree's oversized ears. */
+  mackerel?: boolean;
+  /** The rescue tabby's white chin, bib and toes. */
+  white?: boolean;
   fluffy?: boolean;
   flat?: boolean;
 }
@@ -1044,6 +1048,40 @@ const CATS: Record<CatKind, CatCoat> = {
     nose: "#dd9284",
     inner: "#e9a597",
     pattern: "tabby",
+    mackerel: true,
+    white: true,
+  },
+  // Max: the gray-brown mackerel brother, white bib, chin and paws
+  mackerel: {
+    coat: "#82735e",
+    coatDark: "#615442",
+    coatLight: "#a89a84",
+    point: "#3a352d",
+    pointDeep: "#24211c",
+    fur: "#f7f3e8",
+    eye: "#a9c06a",
+    eyeDark: "#72863e",
+    nose: "#cb958b",
+    inner: "#d9a9a1",
+    pattern: "tabby",
+    mackerel: true,
+    white: true,
+  },
+  // Charles: white cat with a gray-brown tabby mantle, cap and tail
+  piebald: {
+    coat: "#f4efe4",
+    coatDark: "#dfd6c5",
+    coatLight: "#fffdf7",
+    point: "#5e5548",
+    pointDeep: "#3a342b",
+    fur: "#fffdf7",
+    eye: "#b4c86f",
+    eyeDark: "#7b913f",
+    nose: "#dba49d",
+    inner: "#e3b5ae",
+    pattern: "patches",
+    mackerel: true,
+    white: true,
   },
   tuxedo: {
     coat: "#33333d",
@@ -1058,20 +1096,21 @@ const CATS: Record<CatKind, CatCoat> = {
     inner: "#c98f92",
     pattern: "tuxedo",
   },
-  // brown tiger tabby: warm brown coat banded with black
+  // Pree Pree: smoke-brown mackerel tabby with a pale chin, bib and toes
   brown: {
-    coat: "#9d6535",
-    coatDark: "#75492a",
-    coatLight: "#c48d53",
-    point: "#241a12",
-    pointDeep: "#120c07",
-    fur: "#f1e1c6",
-    eye: "#adc76a",
-    eyeDark: "#79963a",
-    nose: "#cf938a",
-    inner: "#d9a89d",
+    coat: "#7a6a57",
+    coatDark: "#5a4a39",
+    coatLight: "#a8937b",
+    point: "#2c2722",
+    pointDeep: "#191512",
+    fur: "#f3eee4",
+    eye: "#b0c36a",
+    eyeDark: "#778e3c",
+    nose: "#c9978c",
+    inner: "#d8a9a0",
     pattern: "tabby",
     tiger: true,
+    white: true,
   },
   gray: {
     coat: "#90979f",
@@ -1246,11 +1285,12 @@ function catEye(
 function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
   const seed = (name.length * 7) % 5;
   if (c.pattern === "tabby") {
-    const bands = c.tiger ? 6 : 4;
-    const start = c.tiger ? -15 : -13;
-    const stepX = c.tiger ? 6 : 7.4;
-    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.66 : 0.42);
-    ctx.lineWidth = c.tiger ? 2.2 : 2.5;
+    const dense = c.tiger || c.mackerel;
+    const bands = dense ? 6 : 4;
+    const start = dense ? -15 : -13;
+    const stepX = dense ? 6 : 7.4;
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.78 : c.mackerel ? 0.64 : 0.42);
+    ctx.lineWidth = dense ? 2.2 : 2.5;
     ctx.lineCap = "round";
     for (let i = 0; i < bands; i++) {
       const sx = start + i * stepX + seed * 0.5;
@@ -1259,8 +1299,8 @@ function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
       ctx.quadraticCurveTo(sx + 4.4, y, sx - 1.4, y + 11.6);
       ctx.stroke();
     }
-    ctx.strokeStyle = rgba(c.coatLight, c.tiger ? 0.42 : 0.5);
-    ctx.lineWidth = c.tiger ? 2.6 : 3.4;
+    ctx.strokeStyle = rgba(c.coatLight, dense ? 0.42 : 0.5);
+    ctx.lineWidth = dense ? 2.6 : 3.4;
     for (let i = 0; i < bands - 1; i++) {
       const sx = start + (i + 0.55) * stepX;
       ctx.beginPath();
@@ -1269,10 +1309,17 @@ function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
       ctx.stroke();
     }
     // pale belly
-    ctx.fillStyle = rgba(c.fur, c.tiger ? 0.2 : 0.32);
+    ctx.fillStyle = rgba(c.fur, c.white ? 0.46 : dense ? 0.2 : 0.32);
     ctx.beginPath();
     ctx.ellipse(-4, y + 8.6, 15, 4.4, 0.06, 0, TAU);
     ctx.fill();
+    // a soft white bib under the chin, where the rescue tabby is pale
+    if (c.white) {
+      ctx.fillStyle = rgba(c.fur, 0.72);
+      ctx.beginPath();
+      ctx.ellipse(-13.2, y + 0.8, 4.8, 6.2, -0.18, 0, TAU);
+      ctx.fill();
+    }
   } else if (c.pattern === "tuxedo") {
     // white bib wrapping the chest and belly
     ctx.beginPath();
@@ -1290,7 +1337,7 @@ function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
     ctx.bezierCurveTo(-9, y + 8.6, 0.4, y + 7, 5.6, y + 1.6);
     ctx.stroke();
   } else if (c.pattern === "patches") {
-    // big black saddle over the back half
+    // a tabby mantle over the back half of a mostly-white cat
     ctx.beginPath();
     ctx.moveTo(0.4, y - 14);
     ctx.bezierCurveTo(6, y - 12, 12.6, y - 10, 21, y - 9.6);
@@ -1298,21 +1345,50 @@ function catMarkings(ctx: Ctx, c: CatCoat, y: number, name: string) {
     ctx.bezierCurveTo(12, y + 9, 5, y + 6, 0.4, y - 14);
     ctx.closePath();
     paint(ctx, c.point, null);
-    // mackerel stripes on the pale half
-    ctx.strokeStyle = rgba(c.point, 0.75);
-    ctx.lineWidth = 2.3;
+    // the mantle is tabby, not a flat black plate: band it inside its own edge
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0.4, y - 14);
+    ctx.bezierCurveTo(6, y - 12, 12.6, y - 10, 21, y - 9.6);
+    ctx.lineTo(21, y + 12);
+    ctx.bezierCurveTo(12, y + 9, 5, y + 6, 0.4, y - 14);
+    ctx.closePath();
+    ctx.clip();
+    ctx.strokeStyle = rgba(c.pointDeep, 0.5);
+    ctx.lineWidth = 2.4;
     ctx.lineCap = "round";
     for (let i = 0; i < 3; i++) {
-      const sx = -15 + i * 5.4 + seed * 0.4;
+      const sx = 1.2 + i * 5.6;
       ctx.beginPath();
-      ctx.moveTo(sx, y - 9.6 - i * 0.8);
-      ctx.quadraticCurveTo(sx + 3.2, y, sx - 1, y + 8);
+      ctx.moveTo(sx, y - 14);
+      ctx.quadraticCurveTo(sx + 3.8, y - 4, sx - 0.6, y + 10);
       ctx.stroke();
     }
-    // shoulder patch
+    ctx.strokeStyle = rgba(c.coatLight, 0.18);
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 2; i++) {
+      const sx = 4 + i * 6.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, y - 12);
+      ctx.quadraticCurveTo(sx + 2.8, y - 3, sx - 0.6, y + 8);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // shoulder patch, with a band of its own
     ctx.beginPath();
     ctx.ellipse(-14.6, y - 4.4, 5.2, 4.2, 0.3, 0, TAU);
     paint(ctx, c.point, null);
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(-14.6, y - 4.4, 5.2, 4.2, 0.3, 0, TAU);
+    ctx.clip();
+    ctx.strokeStyle = rgba(c.pointDeep, 0.45);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-16.8, y - 8.4);
+    ctx.quadraticCurveTo(-14.2, y - 3.4, -15.8, y + 0.8);
+    ctx.stroke();
+    ctx.restore();
   } else if (c.pattern === "points") {
     // soft seal mask over the back and flanks
     ctx.fillStyle = glow(ctx, 6, y - 6, 24, rgba(c.point, 0.5), rgba(c.point, 0));
@@ -1369,7 +1445,7 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
     paint(ctx, shade(c.coatDark, -0.03), "rgba(48,32,22,0.3)", 0.7);
     ctx.beginPath();
     ctx.ellipse(lx + off * 0.5, -1.4, 2.6, 1.8, 0, 0, TAU);
-    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" ? c.fur : shade(c.coat, -0.02), null);
+    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" || c.white ? c.fur : shade(c.coat, -0.02), null);
   }
 
   // ---- tail -------------------------------------------------------
@@ -1397,8 +1473,9 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
     paint(ctx, rgba(c.pointDeep, 0.92), null);
     ctx.restore();
   } else if (c.pattern === "tabby") {
-    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.5 : 0.3);
-    ctx.lineWidth = c.tiger ? 1.8 : 1.6;
+    const dense = c.tiger || c.mackerel;
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.5 : c.mackerel ? 0.42 : 0.3);
+    ctx.lineWidth = dense ? 1.8 : 1.6;
     for (let i = 0; i < 3; i++) {
       ctx.beginPath();
       ctx.arc(20 + i * 0.4, -30 - i * 3.4 + b, 3.6, -0.4, 1.8);
@@ -1453,7 +1530,7 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
   ctx.bezierCurveTo(-21.6, -20 + b, -19.6, -13.6 + b, -14.4, -11.6 + b);
   ctx.bezierCurveTo(-16.6, -16.4 + b, -17.4, -21.4 + b, -16, -26.4 + b);
   ctx.closePath();
-  paint(ctx, rgba(c.fur, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" ? 0.9 : 0.4), null);
+  paint(ctx, rgba(c.fur, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" ? 0.9 : c.white ? 0.7 : 0.4), null);
 
   // ---- near legs --------------------------------------------------
   const nearLeg = c.pattern === "tuxedo" || c.pattern === "patches" ? c.fur : c.coat;
@@ -1478,7 +1555,7 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
     ctx.bezierCurveTo(lx - off * 0.5 - 3.4, 1.2, lx - off * 0.5 + 2.4, 1.4, lx - off * 0.5 + 3.2, -0.6);
     ctx.bezierCurveTo(lx - off * 0.5 + 2, -2.6, lx - off * 0.5 - 2, -2.8, lx - off * 0.5 - 3.2, -1.4);
     ctx.closePath();
-    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" ? c.fur : shade(nearLeg, 0.06), "rgba(48,32,22,0.28)", 0.7);
+    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" || c.white ? c.fur : shade(nearLeg, 0.06), "rgba(48,32,22,0.28)", 0.7);
     ctx.strokeStyle = "rgba(48,32,22,0.22)";
     ctx.lineWidth = 0.6;
     for (let i = 0; i < 2; i++) {
@@ -1513,6 +1590,8 @@ export function drawCat(ctx: Ctx, o: CatOpts) {
 
 function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
   const huge = c.flat;
+  // Pree Pree's ears are the biggest thing on her: keep that in the profile
+  const earScale = c.tiger ? 1.16 : 1;
 
   // ears behind the skull — dark capped on pointed and patched cats
   const earDark = c.pattern === "points";
@@ -1521,8 +1600,8 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
     5.2,
     -9.4,
     0.24,
-    huge ? 5 : 4.6,
-    huge ? 9.4 : 9,
+    (huge ? 5 : 4.6) * earScale,
+    (huge ? 9.4 : 9) * earScale,
     earDark || c.pattern === "patches" ? c.point : c.coat,
     earDark ? rgba(c.pointDeep, 0.9) : c.inner,
   );
@@ -1531,9 +1610,9 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
     -4.6,
     -10.2,
     -0.3,
-    huge ? 5.2 : 4.8,
-    huge ? 9.6 : 9.2,
-    earDark ? c.point : c.coat,
+    (huge ? 5.2 : 4.8) * earScale,
+    (huge ? 9.6 : 9.2) * earScale,
+    earDark || c.pattern === "patches" ? c.point : c.coat,
     earDark ? rgba(c.pointDeep, 0.9) : c.inner,
   );
 
@@ -1555,10 +1634,19 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
     ctx.fillStyle = glow(ctx, 6.4, -8, 10, rgba(c.pointDeep, 0.9), rgba(c.pointDeep, 0));
     ctx.fillRect(-4, -18, 18, 16);
   } else if (c.pattern === "tabby") {
-    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.72 : 0.5);
-    ctx.lineWidth = c.tiger ? 2.2 : 2;
+    if (c.white) {
+      // the dark mask around the eyes and the pale muzzle beneath it
+      ctx.fillStyle = glow(ctx, -2.4, -2.6, 11, rgba(c.point, 0.36), rgba(c.point, 0));
+      ctx.fillRect(-16, -15, 24, 20);
+    }
+    ctx.strokeStyle = rgba(c.point, c.tiger ? 0.78 : c.mackerel ? 0.62 : 0.5);
+    ctx.lineWidth = c.tiger || c.mackerel ? 2.3 : 2;
     ctx.lineCap = "round";
-    for (const fx of c.tiger ? [-4.6, -1.4, 2.4, 5.4] : [-1.4, 2.4]) {
+    for (const fx of c.tiger
+      ? [-5.2, -2, 1.4, 4.8, 7]
+      : c.mackerel
+        ? [-4.6, -1.4, 2.4, 5.4]
+        : [-1.4, 2.4]) {
       ctx.beginPath();
       ctx.moveTo(fx, -11.6);
       ctx.quadraticCurveTo(fx - 1.2, -7.6, fx - 0.6, -5);
@@ -1616,7 +1704,11 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
 
   // muzzle — tinted from the coat so it never reads as a white beard
   const muzzle =
-    c.pattern === "tuxedo" || c.pattern === "patches" ? c.fur : c.pattern === "points" ? shade(c.coat, 0.16) : shade(c.coat, 0.22);
+    c.pattern === "tuxedo" || c.pattern === "patches" || c.white
+      ? c.fur
+      : c.pattern === "points"
+        ? shade(c.coat, 0.16)
+        : shade(c.coat, 0.22);
   ctx.beginPath();
   ctx.moveTo(-7.4, 0.4);
   ctx.bezierCurveTo(-12.8, 0.2, -15.6, 3, -14.8, 6);
@@ -1639,7 +1731,7 @@ function drawCatHead(ctx: Ctx, o: CatOpts, c: CatCoat, narrow: number) {
   ctx.bezierCurveTo(-11.4, 10.4, -8, 10.6, -6, 9.2);
   ctx.bezierCurveTo(-8, 8.4, -10.4, 8, -12.6, 8.4);
   ctx.closePath();
-  paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" ? c.fur : shade(c.coat, 0.34), null);
+  paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.white ? c.fur : shade(c.coat, 0.34), null);
 
   // seal-point mask: dark muzzle, eye patch and forehead wash
   if (c.pattern === "points") {
@@ -1769,7 +1861,7 @@ function drawSittingCat(
   ctx.bezierCurveTo(-3.4, -3.6, 1.6, -4.4, 3.6, -6.6);
   ctx.bezierCurveTo(2.4, -18, 0.6, -26, -2.4, -31.4);
   ctx.closePath();
-  paint(ctx, rgba(c.fur, c.pattern === "solid" ? 0.55 : 0.92), null);
+  paint(ctx, rgba(c.fur, c.pattern === "solid" ? 0.55 : c.white ? 0.72 : 0.92), null);
 
   // front paws
   for (const px of [-6, 3.4]) {
@@ -1789,7 +1881,7 @@ function drawSittingCat(
     ctx.bezierCurveTo(px - 3.4, 0.6, px + 2.6, 0.8, px + 3.2, -1.4);
     ctx.bezierCurveTo(px + 2, -2.8, px - 2.2, -3, px - 3.4, -2.2);
     ctx.closePath();
-    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" ? c.fur : shade(c.coat, 0.08), "rgba(48,32,22,0.24)", 0.7);
+    paint(ctx, c.pattern === "tuxedo" || c.pattern === "patches" || c.pattern === "points" || c.white ? c.fur : shade(c.coat, 0.08), "rgba(48,32,22,0.24)", 0.7);
   }
 
   if (c.fluffy) {
@@ -2591,14 +2683,14 @@ export interface DogOpts {
 }
 
 const DOG = {
-  coat: "#7d5435",
-  coatLight: "#9d7048",
-  coatDark: "#573923",
-  coatDeep: "#3c2718",
-  stripe: "#2f2017",
-  tan: "#c69b64",
-  tanLight: "#e0bd90",
-  cream: "#f9f3e5",
+  coat: "#b28658",
+  coatLight: "#d3ae7e",
+  coatDark: "#7b5636",
+  coatDeep: "#3d291b",
+  stripe: "#2c1f17",
+  tan: "#c99a62",
+  tanLight: "#e5c493",
+  cream: "#fbf6e9",
   nose: "#2b2320",
   eye: "#5c3d21",
   bandana: "#b64d45",
@@ -2609,43 +2701,49 @@ const DOG = {
 function dogBodyPath(ctx: Ctx, b: number) {
   ctx.beginPath();
   ctx.moveTo(-17.4, -42.6 + b);
-  ctx.bezierCurveTo(-21.2, -37.4 + b, -20.6, -28.4 + b, -16.2, -24.2 + b);
-  ctx.bezierCurveTo(-10.4, -19.6 + b, -1.4, -19.4 + b, 5.4, -21.4 + b);
-  ctx.bezierCurveTo(10.4, -22.8 + b, 13.8, -25 + b, 17.6, -26.8 + b);
-  ctx.bezierCurveTo(22.4, -29 + b, 24.4, -34 + b, 22.8, -39.6 + b);
-  ctx.bezierCurveTo(21.8, -44.6 + b, 17.4, -47.6 + b, 10.4, -48.2 + b);
+  ctx.bezierCurveTo(-21.2, -37.4 + b, -20.6, -29.4 + b, -16.2, -26.6 + b);
+  ctx.bezierCurveTo(-10.4, -23 + b, -2.4, -25 + b, 5.4, -26.4 + b);
+  ctx.bezierCurveTo(10.4, -27.4 + b, 14.2, -28.6 + b, 17.6, -30.2 + b);
+  ctx.bezierCurveTo(22.4, -31.6 + b, 24.4, -35.8 + b, 22.8, -40.4 + b);
+  ctx.bezierCurveTo(21.8, -44.8 + b, 17.4, -47.6 + b, 10.4, -48.2 + b);
   ctx.bezierCurveTo(1.4, -49 + b, -8.6, -47.6 + b, -14.4, -45.2 + b);
   ctx.bezierCurveTo(-16, -44.4 + b, -17, -43.6 + b, -17.4, -42.6 + b);
   ctx.closePath();
 }
 
-function dogBrindle(ctx: Ctx, b: number, alpha = 0.5) {
-  // soft irregular brindle: wide, low-contrast streaks plus a few blotches
-  ctx.strokeStyle = rgba(DOG.stripe, alpha * 0.55);
-  ctx.lineWidth = 3.6;
+function dogBrindle(ctx: Ctx, b: number, alpha = 0.86) {
+  // Belma's fawn coat is threaded with fine, broken black brindle. Keep the
+  // streaks narrow and irregular: at game size they should read as fur, not
+  // as stripes painted over the body.
+  ctx.strokeStyle = rgba(DOG.stripe, alpha * 0.58);
+  ctx.lineWidth = 2.1;
   ctx.lineCap = "round";
-  for (let i = 0; i < 7; i++) {
-    const sx = -15.6 + i * 5.4 + (i % 3) * 1.2;
-    const wob = i % 2 === 0 ? 1 : -0.6;
+  for (let i = 0; i < 13; i++) {
+    const sx = -17 + i * 3.5 + (i % 3) * 0.7;
+    const wob = i % 2 === 0 ? 1 : -0.7;
     ctx.beginPath();
-    ctx.moveTo(sx, -48.6 + b);
-    ctx.bezierCurveTo(sx + 2.4 * wob, -41 + b, sx + 3.2 * wob, -31 + b, sx - 1.6 * wob, -20.6 + b);
+    ctx.moveTo(sx, -49 + b);
+    ctx.bezierCurveTo(sx + 2.2 * wob, -42 + b, sx + 3 * wob, -32 + b, sx - 1.2 * wob, -19.4 + b);
     ctx.stroke();
   }
-  ctx.fillStyle = rgba(DOG.stripe, alpha * 0.4);
-  for (let i = 0; i < 6; i++) {
-    const bx = -14 + i * 6.4;
+  // short broken marks break up the long streaks
+  ctx.strokeStyle = rgba(DOG.stripe, alpha * 0.4);
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 9; i++) {
+    const sx = -15.4 + i * 4.8;
+    const sy = -44 + (i % 4) * 5.2 + b;
     ctx.beginPath();
-    ctx.ellipse(bx, -34 - (i % 3) * 4 + b, 3.4, 2.2, 0.3 - (i % 2) * 0.6, 0, TAU);
-    ctx.fill();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(sx + 1.2, sy + 2.4, sx - 0.4, sy + 4.8);
+    ctx.stroke();
   }
-  ctx.strokeStyle = rgba(DOG.coatLight, 0.16);
-  ctx.lineWidth = 2.6;
-  for (let i = 0; i < 6; i++) {
-    const sx = -12.6 + i * 5.4;
+  ctx.strokeStyle = rgba(DOG.coatLight, 0.22);
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 9; i++) {
+    const sx = -14 + i * 4.8;
     ctx.beginPath();
-    ctx.moveTo(sx, -47 + b);
-    ctx.bezierCurveTo(sx + 2.2, -40 + b, sx + 2.6, -30 + b, sx - 1, -22 + b);
+    ctx.moveTo(sx, -47.4 + b);
+    ctx.bezierCurveTo(sx + 1.8, -40 + b, sx + 2, -31 + b, sx - 1, -21 + b);
     ctx.stroke();
   }
 }
@@ -2705,7 +2803,7 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
       [-15.6, -17],
       [-16.4 + step * 3, -2],
     ],
-    [5.4, 3.8, 3, 2.7],
+    [4.8, 3.3, 2.6, 2.4],
     DOG.coatDark,
     rgba(DOG.cream, 0.72),
     -1,
@@ -2718,7 +2816,7 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
       [16.2, -17],
       [14 + step * 3, -2],
     ],
-    [8.2, 5.4, 3.4, 3],
+    [7.2, 4.6, 3.1, 2.7],
     shade(DOG.coatDark, -0.03),
     rgba(DOG.cream, 0.66),
     1,
@@ -2726,27 +2824,37 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
 
   // ---- tail -------------------------------------------------------
   const tailUp = o.herding ? -2 : 6;
-  strand(
-    ctx,
-    [
-      [18.4, -41 + b],
-      [25.4, -42 - tailUp * 0.4 + b],
-      [29.6 + wag * 2.4, -50 - tailUp * 0.6 + b],
-      [27.4 + wag * 5, -57 - tailUp + b],
-    ],
-    4.4,
-    1,
-  );
-  paint(ctx, vgrad(ctx, -58 + b, -40 + b, DOG.coatLight, DOG.coatDark), "rgba(44,30,20,0.34)", 0.9);
+  const tail: P[] = [
+    [18.4, -41 + b],
+    [25.8, -43 - tailUp * 0.35 + b],
+    [32.2 + wag * 2.2, -52 - tailUp * 0.55 + b],
+    [30.6 + wag * 5, -62 - tailUp + b],
+  ];
+  strand(ctx, tail, 3.8, 1);
+  paint(ctx, vgrad(ctx, -62 + b, -40 + b, DOG.coatLight, DOG.coatDark), "rgba(44,30,20,0.34)", 0.9);
+  // the brindle follows the tail too, clipped to its own silhouette
+  ctx.save();
+  strand(ctx, tail, 3.8, 1);
+  ctx.clip();
+  ctx.strokeStyle = rgba(DOG.stripe, 0.34);
+  ctx.lineWidth = 1.8;
+  for (let i = 0; i < 4; i++) {
+    const ty = -47 - i * 4.2 + b;
+    ctx.beginPath();
+    ctx.moveTo(20.4 + i * 2.4, ty);
+    ctx.quadraticCurveTo(26.4 + i * 2, ty - 2.6, 31 + i * 1.2, ty - 4.2);
+    ctx.stroke();
+  }
+  ctx.restore();
   // white tip hugging the last stretch of the tail
   strand(
     ctx,
     [
-      [30.6 + wag * 2.2, -51.4 - tailUp * 0.58 + b],
-      [29.2 + wag * 3.4, -53.6 - tailUp * 0.76 + b],
-      [27.4 + wag * 5, -57 - tailUp + b],
+      [32.6 + wag * 3.4, -56.2 - tailUp * 0.7 + b],
+      [31.4 + wag * 4.4, -59.2 - tailUp * 0.86 + b],
+      [30.6 + wag * 5, -62 - tailUp + b],
     ],
-    3.4,
+    2.2,
     1,
   );
   paint(ctx, DOG.cream, null);
@@ -2773,9 +2881,9 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
   ctx.beginPath();
   ctx.ellipse(-2, -21 + b, 17, 5, 0, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = rgba(DOG.tan, 0.45);
+  ctx.fillStyle = rgba(DOG.cream, 0.24);
   ctx.beginPath();
-  ctx.ellipse(4, -23 + b, 12, 6.4, 0.1, 0, TAU);
+  ctx.ellipse(4, -22.4 + b, 12, 5.6, 0.1, 0, TAU);
   ctx.fill();
   ctx.strokeStyle = rgba(DOG.cream, 0.22);
   ctx.lineWidth = 1.1;
@@ -2787,16 +2895,16 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
   }
   ctx.restore();
 
-  // white chest / bib — just the front of the chest, not the whole belly
+  // white chest / bib — the broad front the photo's collar sits against
   ctx.beginPath();
-  ctx.moveTo(-17.6, -42.4 + b);
-  ctx.bezierCurveTo(-20.8, -36.4 + b, -20.4, -29.6 + b, -16.8, -26 + b);
-  ctx.bezierCurveTo(-18.2, -31 + b, -18.4, -37 + b, -16.4, -43.4 + b);
+  ctx.moveTo(-18.2, -43.2 + b);
+  ctx.bezierCurveTo(-22.2, -36.6 + b, -21.8, -28.8 + b, -17.2, -24.8 + b);
+  ctx.bezierCurveTo(-15.2, -28.6 + b, -15.4, -35.6 + b, -14.6, -42.8 + b);
   ctx.closePath();
-  paint(ctx, rgba(DOG.cream, 0.95), null);
+  paint(ctx, rgba(DOG.cream, 0.97), null);
   ctx.fillStyle = "rgba(255,255,255,0.2)";
   ctx.beginPath();
-  ctx.ellipse(-17.6, -38.4 + b, 2.4, 4.4, 0.16, 0, TAU);
+  ctx.ellipse(-17.8, -37.8 + b, 2.8, 5.2, 0.16, 0, TAU);
   ctx.fill();
 
   // ---- near legs --------------------------------------------------
@@ -2808,7 +2916,7 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
       [-11.6, -17],
       [-12.4 - step * 3, -2],
     ],
-    [6.2, 4.4, 3.2, 2.9],
+    [5.4, 3.9, 2.9, 2.6],
     vgrad(ctx, -42, -4, DOG.tan, DOG.coatDark),
     DOG.cream,
     -1,
@@ -2821,7 +2929,7 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
       [13.2, -17],
       [11 - step * 3, -2],
     ],
-    [9, 5.6, 3.6, 3.1],
+    [7.8, 4.8, 3.2, 2.8],
     vgrad(ctx, -39, -3, DOG.coat, DOG.coatDark),
     DOG.cream,
     1,
@@ -2836,8 +2944,8 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
   }
 
   // ---- neck -------------------------------------------------------
-  const headX = -22.8 + (o.sniffing ? -2.4 : 0);
-  const headY = -50.4 + b + sniff;
+  const headX = -24.2 + (o.sniffing ? -2.4 : 0);
+  const headY = -51.4 + b + sniff;
   tube(
     ctx,
     [
@@ -2845,7 +2953,7 @@ export function drawDog(ctx: Ctx, o: DogOpts) {
       [-16.6, -44.4 + b],
       [headX + 4.4, headY + 4.4],
     ],
-    [10.4, 9, 7.6],
+    [9.2, 7.4, 6.4],
     5,
   );
   paint(ctx, vgrad(ctx, -52 + b, -38 + b, DOG.coat, DOG.coatDark), "rgba(40,26,16,0.35)", 0.9);
@@ -2903,14 +3011,16 @@ function drawDogHead(ctx: Ctx, o: DogOpts, earsBack: boolean) {
   ctx.bezierCurveTo(-0.4, 8.2, 3.6, 6.6, 6.4, 3.2);
   ctx.closePath();
   ctx.clip();
-  ctx.strokeStyle = rgba(DOG.stripe, 0.17);
-  ctx.lineWidth = 1.4;
+  ctx.fillStyle = glow(ctx, -2.4, -4.2, 13, rgba(DOG.stripe, 0.34), rgba(DOG.stripe, 0));
+  ctx.fillRect(-16, -16, 28, 22);
+  ctx.strokeStyle = rgba(DOG.stripe, 0.46);
+  ctx.lineWidth = 1.7;
   ctx.lineCap = "round";
-  for (let i = 0; i < 3; i++) {
-    const sx = -4 + i * 3.6;
+  for (let i = 0; i < 4; i++) {
+    const sx = -5.4 + i * 3.2;
     ctx.beginPath();
-    ctx.moveTo(sx, -10.4);
-    ctx.quadraticCurveTo(sx + 2, -3, sx - 0.4, 7);
+    ctx.moveTo(sx, -10.6);
+    ctx.quadraticCurveTo(sx + 1.6, -3.4, sx - 0.6, 7);
     ctx.stroke();
   }
   // brow / eye socket shading
@@ -3114,13 +3224,13 @@ function drawSittingDog(ctx: Ctx, o: DogOpts, b: number, wag: number, sniff: num
   ctx.bezierCurveTo(13.4, -1, 6.6, -0.6, 2.6, -3.4);
   ctx.closePath();
   ctx.clip();
-  dogBrindle(ctx, 22, 0.42);
+  dogBrindle(ctx, 22, 0.58);
   ctx.restore();
 
   // tail sweeping out behind
-  strand(ctx, [[17.4, -12], [25.4, -13 + wag * 1.6], [28.6 + wag * 3, -5.4], [24.4 + wag * 5, 1.4]], 5.4, 1.2);
+  strand(ctx, [[17.4, -12], [25.4, -13 + wag * 1.6], [28.6 + wag * 3, -5.4], [24.4 + wag * 5, 1.4]], 4.4, 1.2);
   paint(ctx, vgrad(ctx, -13, 1, DOG.coat, DOG.coatDark), "rgba(40,26,16,0.34)", 0.9);
-  strand(ctx, [[26 + wag * 4, -1.4], [24.4 + wag * 5, 1.4]], 3.2, 1.2);
+  strand(ctx, [[26 + wag * 4, -1.4], [24.4 + wag * 5, 1.4]], 2.5, 1.2);
   paint(ctx, DOG.cream, null);
 
   // upright chest
@@ -3133,7 +3243,7 @@ function drawSittingDog(ctx: Ctx, o: DogOpts, b: number, wag: number, sniff: num
   paint(ctx, vgrad(ctx, -38, -2, DOG.coat, DOG.coatDark), "rgba(40,26,16,0.4)", 1);
   ctx.save();
   ctx.clip();
-  dogBrindle(ctx, 32, 0.44);
+  dogBrindle(ctx, 32, 0.62);
   ctx.restore();
 
   // white bib
@@ -3147,7 +3257,7 @@ function drawSittingDog(ctx: Ctx, o: DogOpts, b: number, wag: number, sniff: num
 
   // front legs
   for (const px of [-8, 2.4]) {
-    dogLeg(ctx, [[px, -20], [px - 0.6, -11], [px - 0.4, -2.4]], [4.6, 3.6, 3.2], vgrad(ctx, -20, -2, DOG.tan, DOG.coatDark), DOG.cream, -1);
+    dogLeg(ctx, [[px, -20], [px - 0.6, -11], [px - 0.4, -2.4]], [4.2, 3.2, 2.8], vgrad(ctx, -20, -2, DOG.tan, DOG.coatDark), DOG.cream, -1);
   }
 
   const headY = -41 + b * 0.4 + sniff;

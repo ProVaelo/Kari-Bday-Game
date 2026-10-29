@@ -292,7 +292,7 @@ const CAT_DEFS: Array<{
   {
     key: "charles",
     name: "Charles",
-    kind: "tuxedo",
+    kind: "piebald",
     scale: 1.02,
     x: W.CHARLES_SPOT.x,
     y: W.CHARLES_SPOT.y,
@@ -303,7 +303,7 @@ const CAT_DEFS: Array<{
   {
     key: "max",
     name: "Max",
-    kind: "tuxedo",
+    kind: "mackerel",
     scale: 1.04,
     x: W.MAX_SPOT.x,
     y: W.MAX_SPOT.y,
@@ -364,8 +364,8 @@ const CAT_BREED: Record<string, string> = {
   garfield: "orange tabby",
   frank: "persian",
   pheoby: "seal-point",
-  charles: "tuxedo",
-  max: "tuxedo",
+  charles: "white tabby",
+  max: "mackerel tabby",
   ella: "gray tabby",
   pree: "brown tabby",
 };
@@ -3480,9 +3480,9 @@ export class Game {
       { head: false, text: "Garfield — orange. Only moves for lasagna (porch table).", color: "#4a3020", weight: 500 },
       { head: false, text: "Frank — Persian. Wants exactly three pets on the porch bench.", color: "#4a3020", weight: 500 },
       { head: false, text: "Pheoby — Himalayan. Lure her with the feather wand from the hay bale.", color: "#4a3020", weight: 500 },
-      { head: false, text: "Charles & Max — black-and-white brothers. Call when both are near.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Charles & Max — tabby-and-white brothers. Call when both are near.", color: "#4a3020", weight: 500 },
       { head: false, text: "Ella — gray. Walk slowly; running scares her off.", color: "#4a3020", weight: 500 },
-      { head: false, text: "Pree Pree — tiny brown tiger tabby. Stand still by the reeds.", color: "#4a3020", weight: 500 },
+      { head: false, text: "Pree Pree — tiny brown mackerel tabby with white toes. Stand still by the reeds.", color: "#4a3020", weight: 500 },
       { head: false, text: "Eight hens and Rambo the rooster — herd them through the coop gate.", color: "#4a3020", weight: 500 },
       { head: false, text: "NO FAILING — the party is at six, with or without the crew. Faster is just braver.", color: "#7a3f2b", weight: 600 },
     ];
@@ -4868,10 +4868,10 @@ export class Game {
     // the cats’ row
     const cats: Array<{ k: CatKind; n: string }> = [
       { k: "orange", n: "Garfield" },
-      { k: "tuxedo", n: "Charles" },
+      { k: "piebald", n: "Charles" },
       { k: "himalayan", n: "Pheoby" },
       { k: "persian", n: "Frank" },
-      { k: "tuxedo", n: "Max" },
+      { k: "mackerel", n: "Max" },
       { k: "gray", n: "Ella" },
       { k: "brown", n: "Pree Pree" },
     ];
