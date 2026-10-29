@@ -820,109 +820,400 @@ export type HenVariant = "black-white" | "golden" | "black" | "lavender" | "roos
 
 export interface HenSpec {
   name: string;
+  /** Plumage over the barrel. */
   body: number;
+  /** Folded wing. */
   saddle: number;
+  /** Tail feathers. */
   tail: number;
+  /** The neck cape — the layered collar that makes a hen a hen. */
+  hackle: number;
+  /** Trailing primaries, hanging off the back of the wing. */
+  primary: number;
+  /** Breast and belly. */
+  breast: number;
   variant: HenVariant;
   metres: number;
 }
 
 export const HEN_SPECS: Record<string, HenSpec> = {
-  henrietta: { name: "Henrietta", body: 0xf3efe6, saddle: 0x3a3330, tail: 0x2f2a27, variant: "black-white", metres: 0.42 },
-  nugget: { name: "Nugget", body: 0xe8c477, saddle: 0xd2a254, tail: 0xc29446, variant: "golden", metres: 0.4 },
-  biscuit: { name: "Biscuit", body: 0x4a423d, saddle: 0x3b3430, tail: 0x332d29, variant: "black", metres: 0.41 },
-  pip: { name: "Pip", body: 0x413a36, saddle: 0x332d29, tail: 0x2c2724, variant: "black", metres: 0.37 },
-  dumpling: { name: "Dumpling", body: 0x3d3632, saddle: 0x2f2926, tail: 0x282322, variant: "black", metres: 0.42 },
-  maple: { name: "Maple", body: 0xeccb83, saddle: 0xd6a95c, tail: 0xc99b4e, variant: "golden", metres: 0.4 },
-  cheddar: { name: "Cheddar", body: 0xb49a9e, saddle: 0x9c8186, tail: 0x8d7378, variant: "lavender", metres: 0.4 },
-  waffles: { name: "Waffles", body: 0xae9498, saddle: 0x967b80, tail: 0x876d72, variant: "lavender", metres: 0.4 },
-  rambo: { name: "Rambo", body: 0x8c3f2f, saddle: 0x5d3a2b, tail: 0x2f2a27, variant: "rooster", metres: 0.5 },
+  henrietta: { name: "Henrietta", body: 0xf3efe6, saddle: 0x3a3330, tail: 0x2f2a27, hackle: 0x35302c, primary: 0x6f6961, breast: 0xfbf8f1, variant: "black-white", metres: 0.42 },
+  nugget: { name: "Nugget", body: 0xe8c477, saddle: 0xd0a052, tail: 0xbc8e40, hackle: 0xf2d9a2, primary: 0xb08642, breast: 0xf4dfaa, variant: "golden", metres: 0.4 },
+  biscuit: { name: "Biscuit", body: 0x4a423d, saddle: 0x39312d, tail: 0x2c2824, hackle: 0x5b534c, primary: 0x272320, breast: 0x35302b, variant: "black", metres: 0.41 },
+  pip: { name: "Pip", body: 0x413a36, saddle: 0x332c28, tail: 0x282422, hackle: 0x535048, primary: 0x242120, breast: 0x322d29, variant: "black", metres: 0.37 },
+  dumpling: { name: "Dumpling", body: 0x3d3632, saddle: 0x302a26, tail: 0x262221, hackle: 0x4f4a43, primary: 0x221f1d, breast: 0x2e2925, variant: "black", metres: 0.42 },
+  maple: { name: "Maple", body: 0xeccb83, saddle: 0xd6a95c, tail: 0xc39748, hackle: 0xf6e0b5, primary: 0xba9049, breast: 0xf7e4bd, variant: "golden", metres: 0.4 },
+  cheddar: { name: "Cheddar", body: 0xb49a9e, saddle: 0x9c8186, tail: 0x8b7075, hackle: 0xc9b5b8, primary: 0x866c71, breast: 0xcfbdbf, variant: "lavender", metres: 0.4 },
+  waffles: { name: "Waffles", body: 0xae9498, saddle: 0x967b80, tail: 0x866b70, hackle: 0xc2adb0, primary: 0x81666b, breast: 0xc8b5b7, variant: "lavender", metres: 0.4 },
+  rambo: { name: "Rambo", body: 0x8c3f2f, saddle: 0x76342a, tail: 0x24282a, hackle: 0xd58a3f, primary: 0x1f2325, breast: 0x9c4a35, variant: "rooster", metres: 0.5 },
 };
 
+/**
+ * The barrel: tail root at -Y, breast at +Y. Lathed and laid flat, so the flank
+ * is one continuous egg instead of the two spheres it used to be.
+ */
+const HEN_BODY: Array<[number, number]> = [
+  [0.012, -0.2],
+  [0.039, -0.192],
+  [0.062, -0.17],
+  [0.075, -0.128],
+  [0.083, -0.064],
+  [0.0845, 0.0],
+  [0.081, 0.06],
+  [0.071, 0.112],
+  [0.053, 0.148],
+  [0.026, 0.17],
+];
+
+/**
+ * One feather blade along +Y: broad and round at the base, tapering to a
+ * point. Every wing, tail and hackle feather is one of these, so the plumage is
+ * built from the same unit and reads as feathers instead of spikes.
+ */
+const blade = (len: number, w: number, tip = 0.0035) => limb(tip, w, len, 12, 0.04);
+
+/**
+ * The folded wing's silhouette, seen flat: shoulder at +Y, trailing point at
+ * -Y, deepest at the shoulder. Laid on the flank below with the broad face
+ * outward, it gives the wing its mass; the feather blades along its edge give
+ * it structure.
+ */
+const HEN_WING_PANEL: Array<[number, number]> = [
+  [0.012, 0.058],
+  [0.03, 0.038],
+  [0.043, 0.008],
+  [0.05, -0.03],
+  [0.046, -0.066],
+  [0.031, -0.098],
+  [0.011, -0.118],
+];
+
+let wingPanelGeo: THREE.BufferGeometry | null = null;
+function wingPanel(): THREE.BufferGeometry {
+  if (!wingPanelGeo) {
+    wingPanelGeo = profile(HEN_WING_PANEL, 26);
+    // stand it on the flank: the profile's axis runs fore-aft, its radius
+    // becomes the wing's height
+    wingPanelGeo.rotateX(Math.PI / 2);
+  }
+  return wingPanelGeo;
+}
+
+const combCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * A single comb: one scalloped crest plate standing on the crown. Building it
+ * from separate spheres gave a row of red beads, which is what a comb is not.
+ */
+function combPlate(lobes: number, peak: number): THREE.BufferGeometry {
+  const key = `${lobes}:${peak}`;
+  const hit = combCache.get(key);
+  if (hit) return hit;
+
+  const back = -0.032;
+  const front = 0.03;
+  const base = -0.012;
+  const step = (front - back) / lobes;
+  const shape = new THREE.Shape();
+  shape.moveTo(back, base);
+  shape.lineTo(front, base + 0.004);
+  // the top edge, drawn back to front: one upward arc per lobe, with a notch
+  // where each pair meets
+  for (let i = lobes - 1; i >= 0; i--) {
+    const cx = back + step * (i + 0.5);
+    const r = step / 2;
+    const h = peak * (0.44 + 0.56 * Math.sin((Math.PI * (i + 0.5)) / lobes));
+    shape.absarc(cx, base + h - r, r, 0, Math.PI, false);
+  }
+  shape.closePath();
+
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.006,
+    bevelEnabled: true,
+    bevelSize: 0.0016,
+    bevelThickness: 0.0015,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
+  // stand it up along the crown: the plate's thickness becomes the X axis
+  g.rotateY(-Math.PI / 2);
+  combCache.set(key, g);
+  return g;
+}
+
 export function makeHen(spec: HenSpec): Figure {
-  const bodyMat = fur(spec.body, 0.9);
-  const saddleMat = fur(spec.saddle, 0.9);
+  const bodyMat = fur(spec.body, 0.92);
+  const wingMat = fur(spec.saddle, 0.9);
+  // the coverts are a shade off the wing, not a different colour: a hen shows
+  // her layered feathers in tone, and anything stronger reads as a cow patch
+  const covertMat = fur(tint(spec.saddle, 0.05).getHex(), 0.9);
   const tailMat = fur(spec.tail, 0.92);
-  const combMat = std(C.comb, { rough: 0.6 });
-  const beakMat = std(C.beak, { rough: 0.45 });
-  const legMat = std(0xd7a34e, { rough: 0.55 });
+  const hackleMat = fur(spec.hackle, 0.88);
+  const primaryMat = fur(spec.primary, 0.9);
+  const breastMat = fur(spec.breast, 0.94);
+  const combMat = std(C.comb, { rough: 0.55 });
+  const beakMat = std(C.beak, { rough: 0.42 });
+  const legMat = std(0xd9a751, { rough: 0.5 });
+  const clawMat = std(0x6b5945, { rough: 0.45 });
+  const earMat = std(0xf1e3d1, { rough: 0.7 });
+  const eyeMat = std(0x241c16, { rough: 0.22, env: 1 });
+  const glintMat = std(0xffffff, { rough: 0.15, env: 1 });
 
   const root = new THREE.Group();
   const pivot = joint(root);
   const rooster = spec.variant === "rooster";
+  const build = rooster ? 1.12 : 1;
 
-  /* legs — thin and clean, with three splayed toes */
-  const feet: THREE.Group[] = [];
+  // Half-width of the barrel at a point along its length. Every feather that
+  // lies against the flank asks this first, so plumage sits on the surface
+  // instead of sinking into it (a buried wing is invisible) or floating off it.
+  const flankAt = (z: number) => {
+    let r = HEN_BODY[0][0];
+    for (let i = 1; i < HEN_BODY.length; i++) {
+      const [r1, z1] = HEN_BODY[i];
+      const [r0, z0] = HEN_BODY[i - 1];
+      if (z >= z0 && z <= z1) {
+        r = r0 + ((r1 - r0) * (z - z0)) / (z1 - z0);
+        break;
+      }
+      if (z < z0) r = r0;
+      if (z > z1) r = r1;
+    }
+    return r * 0.8;
+  };
+
+  /* legs — a feathered thigh under the plumage, a scaled shank, four toes */
+  const legs: Array<{ hip: THREE.Group; shank: THREE.Group; foot: THREE.Group }> = [];
   for (const sx of [-1, 1]) {
-    const leg = joint(pivot, sx * 0.055, 0.17, 0.01);
-    put(leg, cyl(0.011, 0.011, 0.15, 10), legMat, 0, -0.075, 0);
-    const foot = put(leg, rbox(0.048, 0.016, 0.07, 0.008), legMat, 0, -0.152, 0.022);
-    foot.rotation.x = 0.04;
-    feet.push(leg);
+    // set wide enough that the far leg clears the body's silhouette; legs tucked
+    // under a wide barrel are invisible from the side, and then the walk is too
+    const hip = joint(pivot, sx * 0.052 * build, 0.196 * build, 0.012);
+    const thigh = put(hip, limb(0.019, 0.042, 0.07, 14, 0.06), bodyMat, 0, -0.07, 0);
+    thigh.rotation.x = -0.08;
+    const shank = joint(hip, 0, -0.074, 0.004);
+    put(shank, limb(0.0098, 0.013, 0.098, 12, 0.02), legMat, 0, -0.098, 0);
+    const foot = joint(shank, 0, -0.101, 0.002);
+    // three toes forward and one behind, splayed, each tipped with a claw
+    for (const [yaw, len] of [
+      [-0.44, 0.048],
+      [0, 0.055],
+      [0.44, 0.046],
+    ] as const) {
+      const toe = joint(foot, 0, 0, 0);
+      toe.rotation.y = yaw;
+      const t = put(toe, limb(0.0055, 0.0085, len, 10, 0), legMat, 0, 0, 0);
+      t.rotation.x = THREE.MathUtils.degToRad(86);
+      t.scale.set(1, 1, 0.6);
+      const claw = put(toe, cone(0.0045, 0.011, 8), clawMat, 0, 0.001, len + 0.003);
+      claw.rotation.x = Math.PI / 2;
+      claw.castShadow = false;
+    }
+    const back = joint(foot, 0, 0, 0);
+    back.rotation.y = Math.PI + 0.1;
+    const bt = put(back, limb(0.0048, 0.0075, 0.024, 8, 0), legMat, 0, 0, 0);
+    bt.rotation.x = THREE.MathUtils.degToRad(86);
+    bt.scale.set(1, 1, 0.68);
+    legs.push({ hip, shank, foot });
   }
 
-  const body = joint(pivot, 0, 0.35, 0);
-  const trunk = put(body, sph(0.145), bodyMat, 0, 0, 0);
-  trunk.scale.set(1.0, 0.98, 1.3);
-  const breast = put(body, sph(0.12), bodyMat, 0, -0.006, 0.085);
-  breast.scale.set(1.0, 0.95, 0.95);
-  const back = put(body, sph(0.115), saddleMat, 0, 0.03, -0.05);
-  back.scale.set(0.94, 0.92, 1.1);
+  /* the barrel */
+  const body = joint(pivot, 0, 0.258 * build, 0);
+  body.rotation.x = 0.12;
+  const barrel = put(body, profile(HEN_BODY, 26), bodyMat, 0, 0, 0);
+  barrel.rotation.x = Math.PI / 2;
+  barrel.scale.set(0.8, 1, 1.03);
 
+  // a paler breast plate, pressed onto the front of the ribs
+  const breast = put(body, sph(0.078, 24), breastMat, 0, -0.026, 0.082);
+  breast.scale.set(0.8, 0.9, 0.4);
+  breast.castShadow = false;
+
+  /*
+   * folded wings: three layers of feather blades lying flat against the flank,
+   * the way a folded wing actually sits. One smooth lens read as a dark sticker
+   * painted on the ribs; blades give a scalloped trailing edge and tone.
+   */
+  const wings: THREE.Group[] = [];
   for (const sx of [-1, 1]) {
-    const wing = put(body, sph(0.092), saddleMat, sx * 0.125, 0.004, -0.01);
-    wing.scale.set(0.42, 0.95, 1.45);
-    wing.rotation.z = sx * 0.16;
-    wing.rotation.x = -0.08;
+    const wing = joint(body, 0, 0.014, 0.03);
+    // the wing panel: mass, laid on the flank and swept in at the tail end so
+    // it follows the body's taper
+    const panel = put(wing, wingPanel(), wingMat, sx * (flankAt(0) + 0.004), 0.004, 0);
+    panel.rotation.y = sx * 0.22;
+    panel.scale.set(0.2, 1, 1);
+    // the coverts: a lighter plate over the shoulder half, in steps
+    const coverts = put(wing, wingPanel(), covertMat, sx * (flankAt(0) + 0.009), 0.012, 0.034);
+    coverts.rotation.y = sx * 0.2;
+    coverts.scale.set(0.14, 0.5, 0.46);
+    coverts.castShadow = false;
+    // primaries: blades trailing off the back edge, the feathers a hen shows
+    // when she folds her wing
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3 - 0.5;
+      const p = put(wing, blade(0.058, 0.011), primaryMat, sx * (flankAt(-0.08) + 0.008), -0.006 + t * 0.022, -0.062);
+      p.rotation.x = -Math.PI / 2 - 0.2 + Math.abs(t) * 0.22;
+      p.rotation.y = sx * 0.18;
+      p.scale.set(0.2, 1, 1);
+      p.castShadow = false;
+    }
+    wings.push(wing);
   }
 
-  /* tail fan */
-  const tail = joint(body, 0, 0.045, -0.165);
+  /*
+   * tail: a fan of broad feathers standing up off the rump. The blades overlap
+   * laterally so the fan is one surface; the short covert row covers the join
+   * where the tail leaves the back.
+   */
+  const tail = joint(body, 0, 0.08, -0.15);
   tail.rotation.x = -0.72;
-  const featherCount = rooster ? 5 : 3;
-  for (let i = 0; i < featherCount; i++) {
-    const t = (i / (featherCount - 1)) * 2 - 1;
-    const f = put(tail, cone(rooster ? 0.05 : 0.038, rooster ? 0.26 : 0.16, 14), i === 0 ? tailMat : saddleMat, t * 0.05, 0.06, 0);
-    f.rotation.z = -t * 0.55;
-    f.rotation.x = -0.1;
-    f.scale.set(1, 1, 0.4);
+  // A folded tail is a vertical fan: thin across the bird, broad fore-and-aft.
+  // Flattened the other way it vanishes to a blade's edge when seen from the
+  // side, which is most of the time.
+  const fanLen = rooster ? 0.2 : 0.145;
+  for (let i = 0; i < 6; i++) {
+    const t = i / 5 - 0.5;
+    const centre = 1 - Math.abs(t) * 0.46;
+    const f = put(tail, blade(fanLen * (0.72 + centre * 0.28), rooster ? 0.021 : 0.017), i % 2 === 0 ? tailMat : covertMat, t * 0.013, 0, t * 0.006);
+    f.scale.set(0.2, 1, 1);
+    f.rotation.x = Math.abs(t) * 0.18;
+    f.rotation.z = -t * 0.08;
+    f.castShadow = Math.abs(t) < 0.3;
   }
-
-  /* head on a short neck */
-  const head = joint(body, 0, 0.16, 0.055);
-  put(head, cap(0.042, 0.07, 14), bodyMat, 0, -0.055, -0.01).rotation.x = 0.3;
-  const skull = put(head, sph(0.082), bodyMat, 0, 0.012, 0.012);
-  skull.scale.set(1.0, 1.0, 1.04);
-  const beak = put(head, cone(0.028, 0.065, 16), beakMat, 0, -0.004, 0.088);
-  beak.rotation.x = Math.PI / 2;
-  beak.scale.set(1, 1, 0.8);
-  const combCount = rooster ? 5 : 3;
-  for (let i = 0; i < combCount; i++) {
-    const comb = put(head, sph(rooster ? 0.023 : 0.018), combMat, (i - (combCount - 1) / 2) * 0.026, 0.084 + (i === Math.floor(combCount / 2) ? 0.012 : 0), 0.005);
-    comb.scale.set(0.9, 1.25, 0.7);
-  }
-  const wattle = put(head, sph(0.019), combMat, 0, -0.05, 0.055);
-  wattle.scale.set(0.9, 1.2, 0.7);
-  for (const sx of [-1, 1]) {
-    const eye = put(head, sph(0.0125), std(0x221c18, { rough: 0.35 }), sx * 0.05, 0.02, 0.058);
-    eye.scale.set(1, 1, 0.7);
-    put(head, sph(0.0045), std(0xffffff, { rough: 0.2 }), sx * 0.052, 0.026, 0.068).castShadow = false;
+  // the covert row across the base of the fan
+  for (let i = 0; i < 4; i++) {
+    const t = i / 3 - 0.5;
+    const f = put(tail, blade(fanLen * 0.46, 0.016), covertMat, t * 0.013, -0.008, 0.016);
+    f.scale.set(0.2, 1, 1);
+    f.rotation.x = 0.22 + Math.abs(t) * 0.1;
+    f.castShadow = false;
   }
   if (rooster) {
-    const neckRuff = put(body, sph(0.1), saddleMat, 0, 0.075, 0.02);
-    neckRuff.scale.set(0.9, 0.8, 0.9);
+    // the sickles: long feathers arching back over the fan. As a chain of thin
+    // segments they read as antennae, so they are blades in the tail plane.
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4 - 0.5;
+      const s = put(tail, blade(0.2 - Math.abs(t) * 0.05, 0.019), tailMat, t * 0.014, 0.012, 0.014);
+      s.scale.set(0.18, 1, 1);
+      s.rotation.x = -0.5 - Math.abs(t) * 0.12;
+      s.rotation.z = -t * 0.05;
+      s.castShadow = Math.abs(t) < 0.3;
+    }
+  }
+  // the tuft of coverts where the tail leaves the back
+  const tuft = put(body, sph(0.038, 20), covertMat, 0, 0.072, -0.126);
+  tuft.scale.set(1.1, 0.62, 0.9);
+
+  /*
+   * neck and head. A hen's neck is long and held upright with the head thrust
+   * forward on top, so there is a real column of neck between the shoulders and
+   * the skull rather than a head bolted to the barrel.
+   */
+  const neck = joint(body, 0, 0.082, 0.058);
+  neck.rotation.x = 0.26;
+  put(neck, limb(0.028, 0.05, 0.108, 18, 0.05), bodyMat, 0, 0, 0);
+
+  // the hackle: long pointed feathers hanging off the neck over the shoulders,
+  // in two overlapping rows. Anything smoother than this reads as a collar.
+  const cape = put(
+    neck,
+    profile(
+      [
+        [0.031, 0.084],
+        [0.036, 0.062],
+        [0.041, 0.04],
+        [0.045, 0.02],
+        [0.047, 0.006],
+      ],
+      20,
+    ),
+    hackleMat,
+    0,
+    0,
+    0,
+  );
+  cape.castShadow = false;
+  // a fringe of short tips around the cape's rim. Long blades here read as
+  // quills stuck in the breast, so these only break the cone's edge.
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const r = 0.043;
+    const f = put(neck, blade(0.017, 0.014), hackleMat, Math.sin(a) * r, 0.012, Math.cos(a) * r);
+    f.rotation.y = a;
+    f.rotation.x = 2.94;
+    f.scale.set(1, 1, 0.5);
+    f.castShadow = false;
+  }
+
+  const head = joint(neck, 0, 0.108, 0.004);
+  const headRest = head.position.clone();
+  // the skull is modelled at a small scale and grown here, so the head can be
+  // sized against the body in one number
+  const skullGroup = joint(head);
+  skullGroup.scale.setScalar(1.24);
+  const skull = put(skullGroup, sph(0.041, 26), bodyMat, 0, 0.028, 0.008);
+  skull.scale.set(0.86, 1.0, 1.06);
+  const cheek = put(skullGroup, sph(0.033, 20), bodyMat, 0, 0.016, 0.021);
+  cheek.scale.set(0.9, 0.7, 0.92);
+  cheek.castShadow = false;
+
+  const beak = put(skullGroup, cone(0.0155, 0.03, 16), beakMat, 0, 0.025, 0.05);
+  beak.rotation.x = Math.PI / 2 + 0.08;
+  beak.scale.set(1, 1, 0.75);
+  const lowerBeak = put(skullGroup, cone(0.0105, 0.019, 14), beakMat, 0, 0.006, 0.046);
+  lowerBeak.rotation.x = Math.PI / 2 + 0.2;
+  lowerBeak.scale.set(1, 1, 0.5);
+
+  // comb: one scalloped crest standing on the crown
+  const comb = put(skullGroup, combPlate(rooster ? 6 : 5, rooster ? 0.042 : 0.028), combMat, 0, 0.062, -0.004);
+  comb.rotation.x = -0.1;
+  comb.scale.set(1, rooster ? 1.3 : 1, 1);
+
+  // wattles: teardrops hanging from under the jaw, not balls on the cheek
+  for (const sx of [-1, 1]) {
+    const wattle = put(
+      skullGroup,
+      profile(
+        [
+          [0.0015, -0.044],
+          [0.006, -0.038],
+          [0.0105, -0.026],
+          [0.0118, -0.01],
+          [0.0085, 0.0],
+          [0.0025, 0.004],
+        ],
+        16,
+      ),
+      combMat,
+      sx * 0.0072,
+      -0.004,
+      0.03,
+    );
+    wattle.rotation.z = sx * 0.14;
+    wattle.rotation.x = -0.14;
+  }
+
+  for (const sx of [-1, 1]) {
+    // pale ear lobe behind the eye — hens advertise their egg colour here
+    const ear = put(skullGroup, sph(0.0105, 16), earMat, sx * 0.033, 0.018, 0.012);
+    ear.scale.set(0.24, 0.95, 1.15);
+    ear.castShadow = false;
+    const eye = put(skullGroup, sph(0.0094, 18), eyeMat, sx * 0.03, 0.038, 0.035);
+    eye.scale.set(0.62, 1, 1);
+    put(skullGroup, sph(0.003, 12), glintMat, sx * 0.032, 0.043, 0.0415).castShadow = false;
   }
 
   const collar = new THREE.Group();
-  const band = new THREE.Mesh(tor(0.055, 0.009, Math.PI * 2, 20), std(C.rust, { rough: 0.6 }));
+  const band = new THREE.Mesh(tor(0.05, 0.0075, Math.PI * 2, 20), std(C.rust, { rough: 0.6 }));
   band.rotation.x = Math.PI / 2;
   collar.add(band);
-  collar.position.set(0, 0.09, 0.05);
+  collar.position.set(0, 0.05, 0);
   collar.visible = false;
-  body.add(collar);
+  neck.add(collar);
 
   let gait = Math.random() * 5;
+  const seed = Math.random() * 6;
   const metres = fitHeight(root, spec.metres);
+  const restY = body.position.y;
 
   return {
     root,
@@ -934,22 +1225,71 @@ export function makeHen(spec: HenSpec): Figure {
     },
     update(dt: number, m: Motion) {
       const sp = Math.max(0, Math.min(1, m.speed));
-      gait += dt * (3 + sp * 10) * (sp > 0.03 ? 1 : 0);
+      const walking = sp > 0.03;
+      gait += dt * (2.6 + sp * 10) * (walking ? 1 : 0);
       const sw = Math.sin(gait);
-      feet[0].rotation.x = sw * 0.6 * sp;
-      feet[1].rotation.x = -sw * 0.6 * sp;
-      body.position.y = 0.35 + Math.abs(Math.sin(gait * 2)) * 0.012 * sp;
-      body.rotation.z = Math.sin(gait) * 0.07 * sp;
-      body.rotation.x = -0.06 * sp;
-      // the head stays level while the body waddles: the single most chicken-y tell
-      head.rotation.x = 0.06 * sp + Math.sin(gait * 2) * 0.05 * sp;
-      head.rotation.y = Math.sin(m.t * 0.9) * 0.16 * (1 - sp);
-      head.position.z = 0.055 + Math.sin(gait) * 0.012 * sp;
-      tail.rotation.z = Math.sin(gait * 0.5 + 1) * 0.05;
+      const bob = Math.abs(Math.sin(gait));
+
+      /*
+       * The walk. A hen plants a foot well forward, holds it while the body
+       * passes over it, then snatches it up with a sharp hock bend and swings it
+       * through. Both feet are never off the ground, and the body rocks twice
+       * per stride, which is what gives a chicken its waddle.
+       */
+      for (const [i, leg] of legs.entries()) {
+        const ph = gait + (i === 0 ? 0 : Math.PI);
+        const swing = Math.cos(ph); // +1 foot forward, -1 foot trailing
+        const lift = Math.max(0, -Math.sin(ph)); // the swing half of the stride
+        const plant = Math.max(0, Math.sin(ph));
+        leg.hip.rotation.x = -swing * 0.5 * sp;
+        leg.shank.rotation.x = (-0.85 * lift + 0.14) * sp;
+        leg.foot.rotation.x = (lift * 0.5 - plant * 0.16) * sp;
+      }
+
+      // the barrel rides up over each stance foot and rolls side to side
+      body.position.y = restY + bob * 0.011 * sp;
+      body.rotation.z = sw * 0.085 * sp;
+      body.rotation.x = 0.12 + 0.07 * sp;
+      body.rotation.y = -sw * 0.045 * sp;
+
+      /*
+       * The head carriage: it is held still against the body bob and then
+       * thrusts forward on each step. This is the motion that says "chicken"
+       * more than any other, so it gets both the neck angle and the head's
+       * position along the neck.
+       */
+      const thrust = Math.cos(gait * 2 + 0.5);
+      neck.rotation.x = 0.26 - thrust * 0.1 * sp;
+      neck.rotation.y = Math.sin(m.t * 0.8 + seed) * 0.22 * (1 - sp);
+      head.position.z = headRest.z + thrust * 0.011 * sp;
+      head.position.y = headRest.y - bob * 0.006 * sp;
+      head.rotation.x = thrust * 0.16 * sp;
+      head.rotation.z = -sw * 0.05 * sp;
+      head.rotation.y = Math.sin(m.t * 0.55 + seed * 2) * 0.32 * (1 - sp);
+
+      // the wings lift a touch when she hurries and settle flat when she stops
+      for (const [i, wing] of wings.entries()) {
+        const sx = i === 0 ? -1 : 1;
+        wing.rotation.z = -sx * (0.1 + sp * 0.12) + Math.sin(m.t * 1.4 + i) * 0.014 * (1 - sp);
+        wing.rotation.x = sp * 0.1 - Math.abs(sw) * 0.04 * sp;
+      }
+      tail.rotation.x = -1.0 + sp * 0.12;
+      tail.rotation.z = sw * 0.07 * sp;
+      tail.rotation.y = Math.sin(m.t * 0.9 + seed) * 0.07 * (1 - sp);
+
       if (sp < 0.05) {
-        // peck, now and then
-        const peck = Math.max(0, Math.sin(m.t * 1.6 + gait) - 0.86) * 3.4;
-        head.rotation.x += peck;
+        // pecking: the whole neck drops, the head snaps down, and it comes back
+        // up a beat later — a slow neck dip is the tell that says "not a bird"
+        const p = Math.max(0, Math.sin(m.t * 0.55 + seed) - 0.74) / 0.26;
+        const peck = p * p * (3 - 2 * p);
+        neck.rotation.x += peck * 1.45;
+        head.rotation.x += peck * 0.5 - peck * peck * 0.3;
+        body.position.y -= peck * 0.045;
+        body.rotation.x += peck * 0.14;
+        // a scratch and a look-around between pecks
+        const look = Math.max(0, Math.sin(m.t * 0.33 + seed * 3) - 0.9) / 0.1;
+        head.rotation.y += look * 0.5 * (1 - peck);
+        head.rotation.z += look * 0.16 * (1 - peck);
       }
     },
   };
