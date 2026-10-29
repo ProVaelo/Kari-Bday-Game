@@ -1,5 +1,7 @@
 # Forty-One Candles — Kari's Birthday Roundup
 
+**Play it now: <https://site-512c4fffee42499b8d556bba4d4c4e33.freebuff.page>**
+
 A complete, fully animated **3D** birthday adventure for Android (installable web
 app). It's November 2nd. Eric has a surprise dinner planned for 6 PM, the cats
 have scattered across the homestead, and the whole flock is out of the coop —
