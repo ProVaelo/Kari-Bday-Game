@@ -26,7 +26,8 @@ page.on("pageerror", (e) => errors.push(String(e)));
 
 const shot = async (name) => {
   await page.waitForTimeout(900);
-  await page.screenshot({ path: resolve(outDir, `${name}.png`) });
+  // software rendering a full frame of this world takes seconds, not milliseconds
+  await page.screenshot({ path: resolve(outDir, `${name}.png`), timeout: 180000 });
   console.log("shot", name);
 };
 

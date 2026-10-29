@@ -299,40 +299,180 @@ function addCake(table: THREE.Group, flames: THREE.Object3D[]): Spot {
 
 /* ----------------------------------------------------------------- garden */
 
+/** Weathered board tones: sun-bleached pine through greyed oak. */
+const TIMBER = [0xcbb08a, 0xa88d66, 0xbfa079, 0x94795a, 0xd3bb97];
+const timberMat = (i: number) => std(TIMBER[Math.abs(i) % TIMBER.length], { rough: 0.94 });
+
+/** A stem with a few leaves, used for the taller kitchen-garden plants. */
+function stemWithLeaves(parent: THREE.Object3D, x: number, z: number, h: number, leafTone: number) {
+  put(parent, cyl(0.018, 0.026, h, 8), std(0x5f7d45, { rough: 0.95 }), x, h / 2, z);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.2;
+    const leaf = put(parent, sph(0.11, 10), std(leafTone, { rough: 0.95 }), x + Math.cos(a) * 0.13, h * (0.45 + i * 0.16), z + Math.sin(a) * 0.13);
+    leaf.scale.set(1.2, 0.34, 0.8);
+    leaf.rotation.y = a;
+    leaf.castShadow = false;
+  }
+}
+
 function addGarden(root: THREE.Object3D, obstacles: Obstacle[]) {
   const g = joint(root, GARDEN.x, 0, GARDEN.z);
   const width = 9.4;
   const depth = 7.4;
-  // soil beds
+  const halfW = width / 2;
+  const halfD = depth / 2;
+
+  const bedW = 7.8;
+  const bedD = 0.98;
+  const bedTop = 0.46;
+
+  /*
+   * The beds: plank boxes, three courses of weathered boards with a post at
+   * each corner, soil sitting below the rim. Flat slabs of brown read as a
+   * painted rectangle on the lawn; boards with edges and their own tones read
+   * as something someone built.
+   */
   for (let r = 0; r < 4; r++) {
-    const bed = put(g, rbox(width - 1.6, 0.16, 0.95, 0.07), std(C.soil, { rough: 1 }), 0, 0.08, -2.2 + r * 1.45);
-    bed.receiveShadow = true;
-    for (let i = 0; i < 7; i++) {
-      const cx = -3.2 + i * 1.08;
-      const cz = -2.2 + r * 1.45;
-      if ((i + r) % 2 === 0) {
-        // cabbage
-        const head = put(g, sph(0.21, 16), std(C.foliageLight, { rough: 0.9 }), cx, 0.28, cz);
-        head.scale.set(1, 0.85, 1);
+    const cz = -2.2 + r * 1.45;
+    // soil, inset so the board rim shows
+    put(g, rbox(bedW - 0.16, 0.46, bedD - 0.16, 0.03), std(C.soil, { rough: 1 }), 0, 0.23, cz);
+    for (let s = 0; s < 3; s++) {
+      const y = 0.1 + s * 0.16;
+      for (const sz of [-1, 1]) {
+        const b = put(g, rbox(bedW, 0.155, 0.06, 0.02), timberMat(r + s + (sz > 0 ? 0 : 2)), (r % 2 ? 0.03 : -0.03), y, cz + sz * (bedD / 2 + 0.03));
+        b.receiveShadow = true;
+        b.castShadow = false;
+      }
+      for (const sx of [-1, 1]) {
+        put(g, rbox(0.06, 0.155, bedD - 0.06, 0.02), timberMat(r + s + 3), sx * (bedW / 2 + 0.03), y, cz).castShadow = false;
+      }
+    }
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        put(g, rbox(0.1, 0.54, 0.1, 0.025), std(0x8d7554, { rough: 0.95 }), sx * (bedW / 2 + 0.03), 0.27, cz + sz * (bedD / 2 + 0.03));
+      }
+    }
+  }
+
+  /* stone slabs down the paths, so the garden is walked rather than waded */
+  for (let r = 0; r < 3; r++) {
+    const pz = -1.47 + r * 1.45;
+    for (let i = 0; i < 6; i++) {
+      const slab = put(g, rbox(0.62, 0.08, 0.5, 0.03), std(i % 2 ? C.stone : C.stoneDark, { rough: 1 }), -3.3 + i * 1.32, 0.04, pz + (i % 2 ? 0.06 : -0.05));
+      slab.rotation.y = (i % 3 - 1) * 0.06;
+      slab.castShadow = false;
+    }
+  }
+
+  /* the crops */
+  for (let r = 0; r < 4; r++) {
+    const cz = -2.2 + r * 1.45;
+    for (let i = 0; i < 6; i++) {
+      const cx = -3.05 + i * 1.22;
+      if (r === 0) {
+        // cabbages, with marigolds down the front edge
+        const head = put(g, sph(0.2, 16), std(C.foliageLight, { rough: 0.9 }), cx, bedTop + 0.2, cz);
+        head.scale.set(1, 0.88, 1);
         for (let k = 0; k < 4; k++) {
           const a = (k / 4) * Math.PI * 2 + i;
-          const leaf = put(g, sph(0.15, 12), std(k % 2 ? C.foliage : C.foliageDeep, { rough: 0.95 }), cx + Math.cos(a) * 0.14, 0.2, cz + Math.sin(a) * 0.14);
-          leaf.scale.set(1.2, 0.45, 0.9);
+          const leaf = put(g, sph(0.15, 12), std(k % 2 ? C.foliage : C.foliageDeep, { rough: 0.95 }), cx + Math.cos(a) * 0.15, bedTop + 0.12, cz + Math.sin(a) * 0.15);
+          leaf.scale.set(1.2, 0.42, 0.92);
           leaf.castShadow = false;
         }
-      } else {
-        // carrots, only their feathery tops above ground
+        if (i % 2 === 0) {
+          for (const sx of [-0.34, 0.34]) {
+            put(g, sph(0.075, 10), std(i % 4 === 0 ? 0xe8a13c : 0xf0c75f, { rough: 0.9 }), cx + sx, bedTop + 0.16, cz + bedD / 2 - 0.12);
+          }
+        }
+      } else if (r === 1) {
+        // carrots: only the feathery tops show
         for (let k = 0; k < 5; k++) {
           const a = (k / 5) * Math.PI * 2;
-          const top = put(g, sph(0.055, 10), std(k % 2 ? 0x6f9a58 : 0x5f8a4a, { rough: 0.95 }), cx + Math.cos(a) * 0.09, 0.24, cz + Math.sin(a) * 0.09);
+          const top = put(g, sph(0.055, 10), std(k % 2 ? 0x6f9a58 : 0x5f8a4a, { rough: 0.95 }), cx + Math.cos(a) * 0.09, bedTop + 0.16, cz + Math.sin(a) * 0.09);
           top.scale.set(1, 1.6, 0.7);
           top.rotation.z = Math.cos(a) * 0.6;
           top.castShadow = false;
         }
+      } else if (r === 2) {
+        // tomatoes on stakes, tied with pale twine
+        if (i % 2 === 1) {
+          stemWithLeaves(g, cx, cz, 1.05, C.foliage);
+          put(g, cyl(0.022, 0.024, 1.15, 8), std(C.woodLight, { rough: 0.95 }), cx + 0.05, 0.6, cz);
+          for (let k = 0; k < 4; k++) {
+            const a = k * 1.6;
+            const fruit = put(g, sph(0.075, 10), std(k % 2 ? 0xc9553f : 0xd76a4a, { rough: 0.7 }), cx + Math.cos(a) * 0.17, bedTop + 0.26 + k * 0.15, cz + Math.sin(a) * 0.15);
+            fruit.scale.set(1, 0.9, 1);
+          }
+          // twine tying the stem to the stake
+          for (let k = 0; k < 2; k++) {
+            put(g, rbox(0.05, 0.02, 0.05, 0.008), std(0xcdb897, { rough: 1 }), cx + 0.05, bedTop + 0.36 + k * 0.4, cz).castShadow = false;
+          }
+        } else {
+          // lettuce: a pale rosette
+          for (let k = 0; k < 5; k++) {
+            const a = (k / 5) * Math.PI * 2;
+            const leaf = put(g, sph(0.13, 10), std(k % 2 ? 0xa8c47a : 0x93b168, { rough: 0.95 }), cx + Math.cos(a) * 0.1, bedTop + 0.11, cz + Math.sin(a) * 0.1);
+            leaf.scale.set(1.1, 0.5, 0.8);
+            leaf.rotation.y = a;
+            leaf.castShadow = false;
+          }
+        }
+      } else if (i === 1 || i === 4) {
+        /*
+         * A pumpkin is a ring of lobes, squat and ribbed. One smooth orange
+         * sphere is a peach, and that is exactly what it looked like.
+         */
+        const tone = i === 1 ? 0xcb772c : 0xd98d3c;
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2;
+          const lobe = put(g, sph(0.2, 14), std(k % 2 ? tone : 0xb9661f, { rough: 0.82 }), cx + Math.cos(a) * 0.16, bedTop + 0.12, cz + 0.04 + Math.sin(a) * 0.16);
+          lobe.scale.set(1, 0.6, 1.12);
+          lobe.rotation.y = a;
+          lobe.castShadow = k === 0;
+        }
+        put(g, sph(0.2, 14), std(tone, { rough: 0.82 }), cx, bedTop + 0.12, cz + 0.04).scale.set(1.1, 0.6, 1.05);
+        put(g, cyl(0.035, 0.05, 0.13, 8), std(0x6f7a45, { rough: 0.9 }), cx, bedTop + 0.27, cz + 0.04);
+        for (let k = 0; k < 4; k++) {
+          const a = (k / 4) * Math.PI * 2 + i;
+          const leaf = put(g, sph(0.2, 10), std(k % 2 ? C.foliageDeep : C.foliage, { rough: 0.95 }), cx + Math.cos(a) * 0.44, bedTop + 0.07, cz + Math.sin(a) * 0.26);
+          leaf.scale.set(1.25, 0.2, 1);
+          leaf.rotation.y = a;
+          leaf.castShadow = false;
+        }
+      } else {
+        // marrows and a trailing vine over the boards
+        const m = put(g, sph(0.16, 16), std(0x8fae62, { rough: 0.85 }), cx, bedTop + 0.14, cz + 0.05);
+        m.scale.set(1.9, 0.72, 0.9);
+        m.rotation.y = i;
+        for (let k = 0; k < 2; k++) {
+          const leaf = put(g, sph(0.17, 10), std(C.foliage, { rough: 0.95 }), cx + (k ? 0.3 : -0.3), bedTop + 0.08, cz + 0.14);
+          leaf.scale.set(1.2, 0.26, 1);
+          leaf.castShadow = false;
+        }
       }
     }
   }
-  // a couple of sunflowers for height
+
+  /* bean teepees at the ends of the beds */
+  for (const [tx, tz] of [
+    [3.55, -0.75],
+    [-3.55, 2.15],
+  ] as const) {
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const pole = put(g, cyl(0.035, 0.045, 1.55, 8), std(C.woodLight, { rough: 0.95 }), tx + Math.cos(a) * 0.26, 0.77, tz + Math.sin(a) * 0.26);
+      pole.rotation.z = -Math.cos(a) * 0.17;
+      pole.rotation.x = Math.sin(a) * 0.17;
+      for (let k = 0; k < 3; k++) {
+        const leaf = put(g, sph(0.12, 10), std(k % 2 ? C.foliage : C.foliageLight, { rough: 0.95 }), tx + Math.cos(a) * (0.2 + k * 0.02), 0.45 + k * 0.34, tz + Math.sin(a) * (0.2 + k * 0.02));
+        leaf.scale.set(1.1, 0.42, 0.9);
+        leaf.rotation.y = a + k;
+        leaf.castShadow = false;
+      }
+    }
+  }
+
+  /* sunflowers, staked and planted along the north fence */
   for (const sx of [-1, 1]) {
     const stem = put(g, cyl(0.045, 0.055, 2.0, 10), std(C.foliageDeep, { rough: 0.95 }), sx * 3.9, 1.0, 2.9);
     stem.rotation.z = sx * 0.06;
@@ -346,9 +486,73 @@ function addGarden(root: THREE.Object3D, obstacles: Obstacle[]) {
       petal.rotation.z = a;
     }
   }
-  // fence with a gate on the south side
-  const halfW = width / 2;
-  const halfD = depth / 2;
+
+  /* the scarecrow: the one thing that says this plot is worked */
+  const scare = joint(g, -2.15, 0, -3.15);
+  put(scare, cyl(0.06, 0.075, 1.75, 10), std(C.woodDark, { rough: 0.95 }), 0, 0.87, 0);
+  const arms = put(scare, rbox(1.3, 0.09, 0.09, 0.03), std(C.woodDark, { rough: 0.95 }), 0, 1.3, 0);
+  arms.rotation.z = 0.05;
+  put(scare, rbox(0.54, 0.58, 0.32, 0.09), std(0x8d9a70, { rough: 0.95 }), 0, 1.3, 0);
+  for (const sx of [-1, 1]) {
+    put(scare, rbox(0.44, 0.17, 0.17, 0.07), std(0x8d9a70, { rough: 0.95 }), sx * 0.4, 1.3, 0);
+    // straw at the cuffs and collar
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      const tuft = put(scare, cone(0.035, 0.16, 6), std(C.hay, { rough: 1 }), sx * 0.62 + Math.cos(a) * 0.03, 1.28 + Math.sin(a) * 0.05, Math.cos(a) * 0.04);
+      tuft.rotation.z = sx * 1.5;
+      tuft.castShadow = false;
+    }
+    put(scare, sph(0.03, 10), std(C.ink, { rough: 0.6 }), sx * 0.065, 1.78, 0.145);
+  }
+  const sack = put(scare, sph(0.17, 18), std(0xcdb897, { rough: 1 }), 0, 1.72, 0);
+  sack.scale.set(1, 1.06, 0.94);
+  put(scare, rbox(0.1, 0.02, 0.02, 0.01), std(0x7d5c44, { rough: 0.9 }), 0, 1.66, 0.15);
+  // the hat: brim and crown, tipped back
+  const hat = joint(scare, 0, 1.86, 0);
+  hat.rotation.z = -0.1;
+  put(hat, cyl(0.35, 0.35, 0.035, 20), std(C.hay, { rough: 1 }), 0, 0, 0);
+  put(hat, cyl(0.19, 0.22, 0.18, 18), std(0xd8c088, { rough: 1 }), 0, 0.09, 0);
+  put(hat, tor(0.2, 0.02, Math.PI * 2, 16), std(0x8d6a4a, { rough: 0.9 }), 0, 0.04, 0).rotation.x = Math.PI / 2;
+
+  /* props: rain barrel, pots, a watering can and a basket of the day's picking */
+  const barrel = joint(g, -4.15, 0, -3.2);
+  put(barrel, cyl(0.4, 0.35, 1.2, 20), std(0xa98459, { rough: 0.95 }), 0, 0.6, 0);
+  for (const y of [0.22, 0.62, 0.98]) {
+    const hoop = put(barrel, tor(0.4, 0.022, Math.PI * 2, 20), std(0x7a6a52, { rough: 0.6, metal: 0.3 }), 0, y, 0);
+    hoop.rotation.x = Math.PI / 2;
+  }
+  put(barrel, cyl(0.43, 0.43, 0.07, 20), std(0xb98f60, { rough: 0.95 }), 0, 1.23, 0);
+  put(barrel, sph(0.06, 10), std(0x8a7355, { rough: 0.9 }), 0, 1.29, 0);
+  put(barrel, cyl(0.035, 0.035, 0.18, 8), std(0x8a8f90, { rough: 0.4, metal: 0.6 }), 0.22, 0.9, 0.34).rotation.z = 0.5;
+
+  const can = joint(g, 3.0, 0, 3.05);
+  put(can, cyl(0.17, 0.15, 0.34, 16), std(0x8a9a8e, { rough: 0.55 }), 0, 0.17, 0);
+  const spout = put(can, cyl(0.045, 0.025, 0.46, 10), std(0x8a9a8e, { rough: 0.55 }), 0.22, 0.3, 0);
+  spout.rotation.z = -0.95;
+  const handle = put(can, tor(0.13, 0.018, Math.PI, 12), std(0x8a9a8e, { rough: 0.55 }), 0, 0.34, 0);
+  handle.rotation.y = Math.PI / 2;
+
+  for (const [px, pz, s] of [
+    [4.15, 3.15, 1],
+    [4.35, 2.8, 0.72],
+    [-4.3, 3.05, 0.85],
+  ] as const) {
+    const pot = put(g, cyl(0.2 * s, 0.14 * s, 0.3 * s, 14), std(0xb9704f, { rough: 0.92 }), px, 0.15 * s, pz);
+    put(g, cyl(0.21 * s, 0.21 * s, 0.05 * s, 14), std(0xc07d5b, { rough: 0.9 }), px, 0.3 * s, pz);
+    const tuft = put(g, sph(0.2 * s, 12), std(C.foliage, { rough: 0.95 }), px, 0.4 * s, pz);
+    tuft.scale.set(1, 0.5, 1);
+    pot.castShadow = true;
+  }
+
+  const basket = joint(g, 1.9, 0, 3.1);
+  put(basket, cyl(0.26, 0.2, 0.24, 14), std(0xb98b5e, { rough: 1 }), 0, 0.12, 0);
+  const rim = put(basket, tor(0.26, 0.03, Math.PI * 2, 16), std(0xa87c50, { rough: 1 }), 0, 0.24, 0);
+  rim.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 3; i++) {
+    put(basket, sph(0.09, 12), std(i % 2 ? 0xc9553f : 0xd98233, { rough: 0.75 }), Math.cos(i * 2.1) * 0.1, 0.27, Math.sin(i * 2.1) * 0.1);
+  }
+
+  /* fence with a gate on the south side */
   addFence(g, [
     [-halfW, halfD],
     [-halfW, -halfD],
@@ -364,6 +568,32 @@ function addGarden(root: THREE.Object3D, obstacles: Obstacle[]) {
     [1.1, halfD],
     [-halfW, halfD],
   ]);
+  /*
+   * The gate: a framed leaf on two hinges, standing open. A gap with a bar over
+   * it is a doorway; a gate has stiles, a brace and a latch you can see.
+   */
+  const gate = joint(g, -1.1, 0, halfD);
+  gate.rotation.y = -0.92;
+  const gw = 2.15;
+  const gh = 0.94;
+  for (const xs of [0.06, gw - 0.06]) {
+    put(gate, rbox(0.09, gh, 0.09, 0.02), std(0x8d7554, { rough: 0.95 }), xs, gh / 2, 0);
+  }
+  for (const y of [0.16, gh * 0.55, gh - 0.06]) {
+    put(gate, rbox(gw - 0.12, 0.085, 0.075, 0.02), timberMat(Math.round(y * 10)), gw / 2, y, 0);
+  }
+  const brace = put(gate, rbox(Math.hypot(gw - 0.2, gh * 0.75), 0.075, 0.06, 0.02), std(C.woodLight, { rough: 0.95 }), gw / 2, gh * 0.5, 0.02);
+  brace.rotation.z = Math.atan2(gh * 0.7, gw - 0.2);
+  for (let i = 0; i < 6; i++) {
+    put(gate, rbox(0.07, gh - 0.1, 0.05, 0.02), timberMat(i + 1), 0.3 + i * 0.32, gh / 2, 0.01);
+  }
+  // hinges on the post, and a latch on the far stile
+  for (const y of [0.24, gh - 0.16]) {
+    put(gate, rbox(0.16, 0.07, 0.11, 0.02), std(0x5f6467, { rough: 0.5, metal: 0.6 }), 0.02, y, 0);
+  }
+  put(gate, rbox(0.22, 0.06, 0.06, 0.02), std(0x5f6467, { rough: 0.5, metal: 0.6 }), gw - 0.02, gh * 0.55, 0.06);
+  put(gate, sph(0.045, 10), std(0x5f6467, { rough: 0.5, metal: 0.6 }), gw - 0.02, gh * 0.55 + 0.06, 0.1);
+
   obstacles.push({ kind: "rect", x: GARDEN.x - 4.7, z: GARDEN.z, w: 0.3, d: depth });
   obstacles.push({ kind: "rect", x: GARDEN.x + 4.7, z: GARDEN.z, w: 0.3, d: depth });
   obstacles.push({ kind: "rect", x: GARDEN.x, z: GARDEN.z - 3.7, w: width, d: 0.3 });
@@ -375,54 +605,369 @@ function addGarden(root: THREE.Object3D, obstacles: Obstacle[]) {
 
 function addCoop(root: THREE.Object3D, obstacles: Obstacle[]) {
   const c = joint(root, COOP.x, 0, COOP.z);
-  put(c, rbox(5.2, 0.24, 4.4, 0.06), std(C.stoneDark, { rough: 0.95 }), 0, 0.12, 0);
-  put(c, rbox(4.9, 2.5, 4.0, 0.1), std(C.coop, { rough: 0.9 }), 0, 1.5, 0);
-  // roof
-  const roofMat = std(C.roof, { rough: 0.88 });
-  for (const sx of [-1, 1]) {
-    const slab = put(c, rbox(2.95, 0.2, 4.6, 0.06), roofMat, sx * 1.36, 3.12, 0);
-    slab.rotation.z = sx * -0.4;
+  const W = 5.0;
+  const D = 4.2;
+  const wallH = 2.45;
+  const baseY = 0.28;
+  const wallTop = baseY + wallH;
+  const dark = std(0x7a6248, { rough: 1 });
+
+  /* footing: laid stone, not a poured slab */
+  put(c, rbox(W + 0.3, 0.28, D + 0.3, 0.05), std(C.stoneDark, { rough: 0.95 }), 0, 0.14, 0);
+  for (let i = 0; i < 8; i++) {
+    const t = i / 7 - 0.5;
+    const s = put(c, rbox(0.36 + (i % 3) * 0.06, 0.19, 0.24, 0.05), std(i % 2 ? C.stone : C.stoneDark, { rough: 0.95 }), t * (W - 0.2), 0.15, D / 2 + 0.08);
+    s.rotation.y = t * 0.18;
+    s.castShadow = false;
   }
-  put(c, rbox(0.22, 0.22, 4.6, 0.06), std(C.roofDark, { rough: 0.9 }), 0, 3.88, 0);
-  // door hole, dark inside
-  put(c, rbox(1.1, 1.2, 0.16, 0.05), std(0x3a2b22, { rough: 1 }), 0, 0.86, 2.02);
-  const inner = put(c, rbox(0.9, 1.0, 0.3, 0.05), std(0x241a15, { rough: 1 }), 0, 0.82, 1.86);
+
+  /* the shell, dark, so no gap between boards ever shows daylight */
+  put(c, rbox(W - 0.1, wallH, D - 0.1, 0.08), dark, 0, baseY + wallH / 2, 0);
+
+  /*
+   * Board-and-batten siding: every board its own tone and its own hair of
+   * height, so the wall catches light unevenly the way weathered pine does.
+   * One smooth box is what the coop used to be, and it read as painted plastic.
+   */
+  const pitch = 0.335;
+  const nX = Math.floor((W - 0.1) / pitch);
+  for (let i = 0; i < nX; i++) {
+    const x = -((nX - 1) / 2) * pitch + i * pitch;
+    for (const sz of [-1, 1]) {
+      const board = put(c, rbox(0.3, wallH, 0.07, 0.018), timberMat(i + (sz > 0 ? 0 : 2)), x, baseY + wallH / 2 + ((i % 3) - 1) * 0.007, sz * (D / 2 + 0.02));
+      board.receiveShadow = true;
+      // the dark shell behind casts the same silhouette, so the boards need not
+      // each be drawn again into the shadow map
+      board.castShadow = false;
+    }
+  }
+  const nZ = Math.floor((D - 0.1) / pitch);
+  for (let i = 0; i < nZ; i++) {
+    const z = -((nZ - 1) / 2) * pitch + i * pitch;
+    for (const sx of [-1, 1]) {
+      const b = put(c, rbox(0.3, wallH, 0.07, 0.018), timberMat(i + 3), sx * (W / 2 + 0.02), baseY + wallH / 2 + ((i % 3) - 1) * 0.007, z);
+      b.rotation.y = Math.PI / 2;
+      b.castShadow = false;
+    }
+  }
+
+  /* corner posts, top plate and sill */
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      put(c, rbox(0.16, wallH + 0.1, 0.16, 0.03), std(0x8b7352, { rough: 0.95 }), sx * (W / 2 + 0.04), baseY + wallH / 2 + 0.05, sz * (D / 2 + 0.04));
+    }
+  }
+  for (const sz of [-1, 1]) {
+    put(c, rbox(W + 0.24, 0.14, 0.15, 0.03), std(0x8b7352, { rough: 0.95 }), 0, wallTop + 0.03, sz * (D / 2 + 0.05));
+    put(c, rbox(W + 0.24, 0.12, 0.14, 0.03), std(0x9a8161, { rough: 0.95 }), 0, baseY + 0.02, sz * (D / 2 + 0.05));
+  }
+  for (const sx of [-1, 1]) {
+    put(c, rbox(0.15, 0.14, D + 0.24, 0.03), std(0x8b7352, { rough: 0.95 }), sx * (W / 2 + 0.05), wallTop + 0.03, 0);
+    put(c, rbox(0.14, 0.12, D + 0.24, 0.03), std(0x9a8161, { rough: 0.95 }), sx * (W / 2 + 0.05), baseY + 0.02, 0);
+  }
+
+  /* roof: two slopes of overlapping courses on a dark deck, with a ridge cap */
+  const roofHalf = 2.95;
+  const rise = 1.05;
+  const angle = Math.atan2(rise, roofHalf);
+  const slopeLen = Math.hypot(roofHalf, rise);
+  const eaveY = wallTop + 0.12;
+  for (const sx of [-1, 1]) {
+    const slope = joint(c, (sx * roofHalf) / 2, eaveY + rise / 2, 0);
+    slope.rotation.z = -sx * angle;
+    put(slope, rbox(slopeLen, 0.17, D + 0.5, 0.05), std(0x6a5340, { rough: 0.95 }), 0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5 - 0.5;
+      const plate = put(slope, rbox(slopeLen / 4.9, 0.075, D + 0.54, 0.02), std(i % 2 ? 0xb0603f : 0x9d5335, { rough: 0.92 }), t * slopeLen * 0.84, 0.1, 0);
+      plate.castShadow = i === 2;
+    }
+    // a barge board down each gable edge
+    for (const sz of [-1, 1]) {
+      put(slope, rbox(slopeLen, 0.1, 0.1, 0.02), std(0x8b7352, { rough: 0.95 }), 0, -0.04, sz * (D / 2 + 0.28));
+    }
+  }
+  const cap = put(c, rbox(0.38, 0.38, D + 0.6, 0.04), std(0x7d4229, { rough: 0.92 }), 0, eaveY + rise + 0.02, 0);
+  cap.rotation.z = Math.PI / 4;
+
+  /* gable ends, filled in so the roof is not a hollow shell from behind */
+  const gable = new THREE.Shape();
+  gable.moveTo(-W / 2, 0);
+  gable.lineTo(W / 2, 0);
+  gable.lineTo(0, rise + 0.06);
+  gable.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gable, { depth: 0.1, bevelEnabled: false });
+  for (const sz of [-1, 1]) {
+    const wall = new THREE.Mesh(gableGeo, timberMat(sz > 0 ? 1 : 4));
+    wall.position.set(0, wallTop, sz * (D / 2 - 0.06));
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    c.add(wall);
+  }
+  // a louvred vent in the gable: a coop full of hens has to breathe
+  put(c, rbox(0.56, 0.46, 0.06, 0.02), std(0x6f5a3f, { rough: 0.95 }), 0, wallTop + 0.44, D / 2 + 0.01);
+  for (let i = 0; i < 4; i++) {
+    put(c, rbox(0.5, 0.06, 0.05, 0.01), std(0x9a8161, { rough: 0.95 }), 0, wallTop + 0.28 + i * 0.1, D / 2 + 0.05).rotation.x = 0.6;
+  }
+  put(c, rbox(0.62, 0.07, 0.09, 0.02), std(0x8b7352, { rough: 0.95 }), 0, wallTop + 0.68, D / 2 + 0.05);
+
+  /* pop hole: framed, with the sliding door pushed up on its track */
+  const holeW = 0.98;
+  const holeH = 1.1;
+  const holeY = baseY + holeH / 2;
+  put(c, rbox(holeW, holeH, 0.18, 0.04), std(0x2b1f17, { rough: 1 }), 0, holeY, D / 2 + 0.01);
+  const inner = put(c, rbox(holeW - 0.2, holeH - 0.18, 0.34, 0.04), std(0x1b1310, { rough: 1 }), 0, holeY, D / 2 - 0.16);
   inner.castShadow = false;
-  put(c, cyl(0.04, 0.04, 0.02, 8), std(C.gold, { rough: 0.3, metal: 0.8 }), 0.42, 0.9, 2.1).rotation.x = Math.PI / 2;
-  // ramp
-  const ramp = put(c, rbox(1.2, 0.12, 1.7, 0.04), std(C.woodLight, { rough: 0.9 }), 0, 0.3, 2.9);
-  ramp.rotation.x = 0.28;
-  // window + perch
-  put(c, rbox(0.9, 0.9, 0.12, 0.04), std(C.houseTrim, { rough: 0.9 }), -1.4, 1.9, 2.02);
-  put(c, rbox(0.72, 0.72, 0.1, 0.04), glowMat(0xffdfa8, 0.45), -1.4, 1.9, 2.08);
-  const perch = put(c, cyl(0.055, 0.055, 3.0, 10), std(C.woodDark, { rough: 0.9 }), 0.6, 0.55, 3.3);
-  perch.rotation.z = Math.PI / 2;
-  const nest = put(c, cyl(0.5, 0.42, 0.18, 18), std(C.hay, { rough: 1 }), 1.6, 0.16, 3.2);
-  nest.scale.set(1, 1, 0.8);
+  for (const sx of [-1, 1]) {
+    put(c, rbox(0.1, holeH + 0.2, 0.1, 0.02), std(0x8b7352, { rough: 0.95 }), sx * (holeW / 2 + 0.05), holeY, D / 2 + 0.06);
+  }
+  put(c, rbox(holeW + 0.24, 0.1, 0.1, 0.02), std(0x8b7352, { rough: 0.95 }), 0, holeY + holeH / 2 + 0.07, D / 2 + 0.06);
+  // the door itself, hinged at the top of the hole and propped open, so it
+  // doubles as a hood over the entrance
+  const hatch = joint(c, 0, holeY + holeH / 2 - 0.02, D / 2 + 0.05);
+  hatch.rotation.x = 1.12;
+  put(hatch, rbox(holeW + 0.14, holeH + 0.08, 0.06, 0.02), std(0xa98e6b, { rough: 0.95 }), 0, (holeH + 0.08) / 2, 0);
+  for (let i = 0; i < 3; i++) {
+    put(hatch, rbox(holeW + 0.1, 0.05, 0.02, 0.01), std(0x8b7352, { rough: 0.95 }), 0, 0.24 + i * 0.36, 0.045).castShadow = false;
+  }
+  put(hatch, sph(0.035, 10), std(0x5f6467, { rough: 0.5, metal: 0.6 }), 0, 0.1, 0.05);
 
-  // the pen: a fenced run in front of the coop, with a gate gap facing the coop
+  /* ramp: cleated, railed, and long enough for a hen to walk down */
+  const ramp = joint(c, 0, baseY + 0.02, D / 2 + 0.05);
+  ramp.rotation.x = 0.145;
+  put(ramp, rbox(1.06, 0.07, 1.92, 0.03), timberMat(3), 0, 0, 0.96);
+  for (let i = 0; i < 5; i++) {
+    put(ramp, rbox(1.0, 0.045, 0.07, 0.02), std(0x9a8161, { rough: 0.95 }), 0, 0.055, 0.32 + i * 0.34);
+  }
+  for (const sx of [-1, 1]) {
+    put(ramp, rbox(0.06, 0.11, 1.92, 0.02), std(0x8b7352, { rough: 0.95 }), sx * 0.53, 0.055, 0.96);
+  }
+
+  /* window with four panes, trim and a shutter */
+  const wx = -1.55;
+  const wy = 1.85;
+  put(c, rbox(0.98, 0.98, 0.1, 0.03), std(C.houseTrim, { rough: 0.9 }), wx, wy, D / 2 + 0.04);
+  put(c, rbox(0.8, 0.8, 0.06, 0.02), glowMat(0xffdfa8, 0.35), wx, wy, D / 2 + 0.1);
+  for (const [ox, oy, sw, sh] of [
+    [0, 0, 0.05, 0.8],
+    [0, 0, 0.8, 0.05],
+  ] as const) {
+    put(c, rbox(sw, sh, 0.05, 0.02), std(C.houseTrim, { rough: 0.9 }), wx + ox, wy + oy, D / 2 + 0.13);
+  }
+  for (const sx of [-1, 1]) {
+    put(c, rbox(0.1, 1.14, 0.12, 0.02), std(0x8b7352, { rough: 0.95 }), wx + sx * 0.55, wy, D / 2 + 0.06);
+  }
+  put(c, rbox(1.28, 0.1, 0.12, 0.02), std(0x8b7352, { rough: 0.95 }), wx, wy + 0.55, D / 2 + 0.06);
+  put(c, rbox(1.28, 0.1, 0.12, 0.02), std(0x8b7352, { rough: 0.95 }), wx, wy - 0.55, D / 2 + 0.06);
+  const shutter = put(c, rbox(0.46, 1.02, 0.06, 0.02), std(0x7f9166, { rough: 0.9 }), wx + 0.86, wy, D / 2 + 0.07);
+  for (let i = 0; i < 4; i++) {
+    put(c, rbox(0.44, 0.03, 0.02, 0.01), std(0x6d7f56, { rough: 0.9 }), shutter.position.x, wy - 0.36 + i * 0.24, D / 2 + 0.1);
+  }
+
+  /*
+   * The nest boxes, banked on the east wall where an egg can be collected from
+   * outside without walking through the coop. Three compartments, each with its
+   * own sloped lid, a dark mouth, and straw spilling over the lip.
+   */
+  const nbX = W / 2 + 0.02;
+  const nb = joint(c, nbX, 0, -0.35);
+  put(nb, rbox(0.66, 0.09, 2.1, 0.03), std(0x8b7352, { rough: 0.95 }), 0.3, 0.74, 0); // shelf
+  put(nb, rbox(0.12, 0.92, 2.1, 0.03), timberMat(1), 0.06, 1.2, 0); // back
+  for (let i = 0; i < 4; i++) {
+    put(nb, rbox(0.6, 0.72, 0.07, 0.02), timberMat(i), 0.32, 1.14, -1.02 + i * 0.68); // dividers
+  }
+  for (let i = 0; i < 3; i++) {
+    const bz = -0.68 + i * 0.68;
+    put(nb, rbox(0.06, 0.5, 0.56, 0.02), std(0x241a15, { rough: 1 }), 0.62, 1.14, bz); // the mouth
+    const straw = put(nb, sph(0.17, 12), std(C.hay, { rough: 1 }), 0.56, 0.92, bz);
+    straw.scale.set(0.9, 0.42, 1);
+    straw.castShadow = false;
+    // a hinged lid over each box, tipped back
+    const lid = put(nb, rbox(0.72, 0.06, 0.64, 0.02), timberMat(i + 2), 0.3, 1.62, bz);
+    lid.rotation.z = 0.22;
+    put(nb, rbox(0.5, 0.14, 0.6, 0.03), std(0x8b7352, { rough: 0.95 }), 0.18, 1.5, bz).castShadow = false;
+    put(nb, sph(0.032, 10), std(0x5f6467, { rough: 0.5, metal: 0.6 }), 0.66, 1.5, bz + 0.22);
+  }
+  const canopy = put(nb, rbox(0.78, 0.08, 2.24, 0.03), std(0x9d5335, { rough: 0.92 }), 0.3, 1.7, 0);
+  canopy.rotation.z = 0.16;
+  put(nb, rbox(0.09, 0.09, 2.24, 0.02), std(0x8b7352, { rough: 0.95 }), 0.66, 1.62, 0);
+  // landing perch under the box mouths
+  put(nb, cyl(0.045, 0.045, 2.16, 10), std(C.woodDark, { rough: 0.95 }), 0.78, 0.66, 0).rotation.x = Math.PI / 2;
+  for (const bz of [-1, 1]) {
+    put(nb, rbox(0.34, 0.06, 0.06, 0.02), std(0x8b7352, { rough: 0.95 }), 0.7, 0.63, bz * 0.85);
+  }
+
+  /* a rain barrel under the eave, and a crate of straw by the door */
+  const barrel = joint(c, -W / 2 - 0.42, 0, -1.5);
+  put(barrel, cyl(0.36, 0.32, 1.05, 18), std(0x9a7a52, { rough: 0.95 }), 0, 0.53, 0);
+  for (const y of [0.2, 0.86]) {
+    put(barrel, tor(0.365, 0.026, Math.PI * 2, 18), std(0x6b6f70, { rough: 0.5, metal: 0.5 }), 0, y, 0).rotation.x = Math.PI / 2;
+  }
+  const spout = put(c, cyl(0.05, 0.05, 1.3, 10), std(0x6b6f70, { rough: 0.5, metal: 0.5 }), -W / 2 - 0.4, wallTop + 0.28, -1.5);
+  spout.rotation.x = 0.6;
+  const crate = joint(c, 1.5, 0, D / 2 + 0.62);
+  for (const [cx, cz, sx2, sz2] of [
+    [0, 0.26, 0.66, 0.06],
+    [0, -0.26, 0.66, 0.06],
+    [0.3, 0, 0.06, 0.58],
+    [-0.3, 0, 0.06, 0.58],
+  ] as const) {
+    put(crate, rbox(sx2, 0.42, sz2, 0.02), timberMat(4), cx, 0.21, cz);
+  }
+  put(crate, rbox(0.62, 0.04, 0.54, 0.02), std(0x9a8161, { rough: 1 }), 0, 0.06, 0);
+  for (let i = 0; i < 3; i++) {
+    const hay = put(crate, sph(0.12, 10), std(C.hay, { rough: 1 }), -0.16 + i * 0.16, 0.4, 0);
+    hay.scale.set(1, 0.7, 1);
+    hay.castShadow = false;
+  }
+
+  /*
+   * The run: a fenced yard off the coop, with mesh between the rails, a proper
+   * gate with a latch, a dust bath, a covered feeder, a drinker and a perch.
+   */
   const penC = { x: PEN.x - COOP.x, z: PEN.z - COOP.z };
-  // A run between two fences, open to the field at one end and to the coop at
-  // the other, so the flock is funnelled rather than fenced in.
+  const runX = 4.4;
+  const runZ0 = penC.z - 4.0;
+  const runZ1 = penC.z + 4.6;
   for (const sx of [-1, 1]) {
+    const x = penC.x + sx * runX;
     addFence(c, [
-      [penC.x + sx * 4.4, penC.z - 4.0],
-      [penC.x + sx * 4.4, penC.z + 4.6],
+      [x, runZ0],
+      [x, runZ1],
     ]);
+    // top rail, and mesh between the rails
+    const topRail = put(c, rbox(0.1, 0.1, runZ1 - runZ0, 0.03), std(C.woodDark, { rough: 0.9 }), x, 1.02, (runZ0 + runZ1) / 2);
+    topRail.castShadow = true;
+    const span = Math.floor((runZ1 - runZ0) / 0.34);
+    for (let i = 0; i < span; i++) {
+      const mz = runZ0 + 0.18 + i * 0.34;
+      const bar = put(c, rbox(0.02, 0.85, 0.02, 0.008), std(0x8a9186, { rough: 0.6 }), x, 0.5, mz);
+      bar.castShadow = false;
+    }
+  }
+  // the end wall behind the coop
+  addFence(c, [
+    [penC.x - runX, penC.z + 4.6],
+    [penC.x + runX, penC.z + 4.6],
+  ]);
+
+  /* gate: hinged on the left post, standing open the way it always is */
+  const gate = joint(c, penC.x - 1.25, 0, runZ1);
+  gate.rotation.y = 0.95;
+  const gw = 2.5;
+  for (const xs of [0.07, gw - 0.07]) {
+    put(gate, rbox(0.1, 1.15, 0.1, 0.02), std(0x8b7352, { rough: 0.95 }), xs, 0.6, 0);
+  }
+  for (const y of [0.2, 0.66, 1.08]) {
+    put(gate, rbox(gw - 0.14, 0.09, 0.08, 0.02), timberMat(Math.round(y * 12)), gw / 2, y, 0);
+  }
+  const brace = put(gate, rbox(Math.hypot(gw - 0.24, 0.85), 0.08, 0.06, 0.02), std(C.woodLight, { rough: 0.95 }), gw / 2, 0.62, 0.03);
+  brace.rotation.z = Math.atan2(0.8, gw - 0.24);
+  for (let i = 0; i < 7; i++) {
+    put(gate, rbox(0.075, 1.0, 0.05, 0.02), timberMat(i + 1), 0.34 + i * 0.3, 0.6, 0.02).castShadow = false;
+  }
+  for (const y of [0.3, 0.98]) {
+    put(gate, rbox(0.18, 0.075, 0.12, 0.02), std(0x5f6467, { rough: 0.5, metal: 0.6 }), 0.03, y, 0);
+  }
+  put(gate, rbox(0.24, 0.06, 0.06, 0.02), std(0x5f6467, { rough: 0.5, metal: 0.6 }), gw - 0.03, 0.66, 0.07);
+  put(gate, sph(0.05, 10), std(0x5f6467, { rough: 0.5, metal: 0.6 }), gw - 0.03, 0.72, 0.11);
+
+  /* dust bath: dry earth scratched into a hollow */
+  const bath = joint(c, penC.x - 2.3, 0, penC.z - 1.6);
+  // overlapping flat pads rather than one disc: a dust bath is a hollow they
+  // have scratched in the dirt, not a plate set on the lawn
+  for (let i = 0; i < 4; i++) {
+    const a = i * 1.7;
+    const pad = put(bath, sph(0.66, 14), std(i % 2 ? 0xc0ab88 : 0xb5a07d, { rough: 1 }), Math.cos(a) * 0.34, 0.035, Math.sin(a) * 0.26);
+    pad.scale.set(1.1, 0.1, 0.86);
+    pad.rotation.y = a;
+    pad.castShadow = false;
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 1.9;
+    const ridge = put(bath, sph(0.26, 10), std(i % 2 ? 0xcbb693 : 0xd2bf9c, { rough: 1 }), Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.38);
+    ridge.scale.set(1.35, 0.16, 0.5);
+    ridge.rotation.y = a;
+    ridge.castShadow = false;
+  }
+
+  /* feeder: a hopper under a little roof, so the feed keeps dry */
+  const feed = joint(c, penC.x + 2.3, 0, penC.z - 0.9);
+  put(feed, rbox(0.92, 0.14, 0.54, 0.03), timberMat(2), 0, 0.07, 0); // tray
+  put(feed, rbox(0.52, 0.44, 0.36, 0.05), std(0x9a8161, { rough: 1 }), 0, 0.34, 0); // hopper
+  put(feed, rbox(0.56, 0.04, 0.4, 0.01), std(0xd7bb7a, { rough: 1 }), 0, 0.57, 0).castShadow = false; // the feed itself
+  const roof = put(feed, rbox(0.6, 0.07, 0.46, 0.03), std(0x9d5335, { rough: 0.92 }), 0, 0.6, 0);
+  roof.rotation.z = 0.08; // a sloped lid, so rain runs off
+  for (const sx of [-1, 1]) {
+    put(feed, rbox(0.36, 0.03, 0.06, 0.01), std(0xd7bb7a, { rough: 1 }), sx * 0.28, 0.15, 0.12).castShadow = false;
+  }
+
+  /* drinker: a dish with the reservoir bell inverted over it */
+  const drink = joint(c, penC.x + 1.9, 0, penC.z + 1.9);
+  put(drink, cyl(0.22, 0.19, 0.07, 18), std(0x7e8f8a, { rough: 0.4 }), 0, 0.035, 0);
+  put(drink, cyl(0.19, 0.17, 0.09, 18), std(0x6f7f7a, { rough: 0.4 }), 0, 0.1, 0);
+  put(drink, cyl(0.13, 0.18, 0.28, 18), std(0x8a9a94, { rough: 0.35 }), 0, 0.27, 0);
+  put(drink, cyl(0.14, 0.14, 0.04, 18), std(0x8a9a94, { rough: 0.35 }), 0, 0.42, 0);
+  put(drink, sph(0.035, 10), std(0x8a9a94, { rough: 0.35 }), 0, 0.45, 0);
+
+  /* the run floor is bare, scuffed earth, not lawn with props on it */
+  const dirt = std(0x77683f, { rough: 1 });
+  put(c, rbox(7.3, 0.035, 7.5, 0.2), dirt, penC.x, 0.017, penC.z + 0.7).receiveShadow = true;
+  // break the straight edges with soft spits of earth, and lay a few patches of
+  // a slightly different tone inside so the floor is not one flat colour
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const spit = put(c, sph(0.7 + (i % 3) * 0.22, 18), dirt, penC.x + Math.cos(a) * 3.55, 0.016, penC.z + 0.7 + Math.sin(a) * 3.65);
+    spit.scale.set(1.2, 0.03, 1.1);
+    spit.rotation.y = a;
+    spit.castShadow = false;
+    spit.receiveShadow = true;
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.3;
+    const tone = put(c, sph(0.85 + (i % 3) * 0.3, 18), std(i % 2 ? 0x72643c : 0x7c6d44, { rough: 1 }), penC.x + Math.cos(a) * (1.2 + (i % 4) * 0.5), 0.02, penC.z + 0.7 + Math.sin(a) * (1.4 + (i % 3) * 0.6));
+    tone.scale.set(1.15, 0.02, 1);
+    tone.rotation.y = a;
+    tone.castShadow = false;
+    tone.receiveShadow = true;
+  }
+
+  /*
+   * A shelter at the top of the run: boarded back and sides, open to the south,
+   * with the roof falling forward to two short posts. Four bare posts and a flat
+   * slab read as a pergola, not somewhere a hen would keep out of the rain.
+   */
+  const shed = joint(c, penC.x - 1.4, 0, penC.z - 2.2);
+  put(shed, rbox(2.96, 1.5, 0.1, 0.03), std(0x6f5a3f, { rough: 0.98 }), 0, 0.75, -0.92);
+  for (let i = 0; i < 6; i++) {
+    put(shed, rbox(0.42, 1.44, 0.07, 0.02), timberMat(i), -1.25 + i * 0.5, 0.74, -0.85);
   }
   for (const sx of [-1, 1]) {
-    put(c, rbox(0.22, 1.75, 0.22, 0.06), std(C.woodDark, { rough: 0.9 }), penC.x + sx * 1.3, 0.88, penC.z + 4.6);
+    put(shed, rbox(0.1, 1.5, 1.85, 0.03), timberMat(sx + 2), sx * 1.44, 0.75, 0);
+    put(shed, rbox(0.12, 1.02, 0.12, 0.03), std(C.woodDark, { rough: 0.9 }), sx * 1.4, 0.51, 0.86);
   }
-  const gateTop = put(c, rbox(3.1, 0.2, 0.2, 0.06), std(C.woodDark, { rough: 0.9 }), penC.x, 1.8, penC.z + 4.6);
-  gateTop.castShadow = true;
-  // a little sign over the gate
-  put(c, rbox(2.0, 0.42, 0.1, 0.04), std(C.cream, { rough: 0.9 }), penC.x, 1.55, penC.z + 4.7);
-  // feeder + water in the run
-  put(c, cyl(0.32, 0.28, 0.3, 16), std(0xb98b5e, { rough: 0.9 }), penC.x - 2.0, 0.16, penC.z - 1.0);
-  put(c, cyl(0.36, 0.36, 0.14, 18), std(0x9cb6c0, { rough: 0.3 }), penC.x + 1.9, 0.08, penC.z + 1.6);
+  const lean = joint(shed, 0, 1.26, 0);
+  lean.rotation.x = -0.28;
+  put(lean, rbox(3.24, 0.08, 2.2, 0.03), std(0x7a4a33, { rough: 0.92 }), 0, 0, 0);
+  for (let i = 0; i < 4; i++) {
+    put(lean, rbox(3.24, 0.05, 0.44, 0.02), std(i % 2 ? 0xb0603f : 0xa3563a, { rough: 0.92 }), 0, 0.06, -0.8 + i * 0.55);
+  }
 
-  obstacles.push({ kind: "rect", x: COOP.x, z: COOP.z, w: 5.6, d: 5.0 });
-  obstacles.push({ kind: "rect", x: COOP.x, z: COOP.z + 3.4, w: 2.0, d: 2.2 });
+  /* a perch in the middle of the run, and straw kicked about */
+  const perch = joint(c, penC.x, 0, penC.z + 3.4);
+  for (const sx of [-1, 1]) {
+    put(perch, rbox(0.09, 0.7, 0.09, 0.02), std(C.woodDark, { rough: 0.9 }), sx * 0.85, 0.35, 0);
+  }
+  put(perch, cyl(0.055, 0.055, 1.9, 10), std(C.woodLight, { rough: 0.9 }), 0, 0.72, 0).rotation.z = Math.PI / 2;
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const straw = put(c, sph(0.1, 8), std(C.hay, { rough: 1 }), penC.x + Math.cos(a) * (0.8 + i * 0.22), 0.03, penC.z + Math.sin(a) * (1.4 + i * 0.3));
+    straw.scale.set(1.6, 0.16, 0.5);
+    straw.rotation.y = a;
+    straw.castShadow = false;
+  }
+
+  obstacles.push({ kind: "rect", x: COOP.x, z: COOP.z, w: 5.4, d: 4.8 });
+  obstacles.push({ kind: "rect", x: COOP.x, z: COOP.z + 3.4, w: 1.3, d: 2.2 });
 }
 
 /* ------------------------------------------------------------------- barn */
