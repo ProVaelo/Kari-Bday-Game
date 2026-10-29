@@ -634,9 +634,14 @@ export function makeCat(spec: CatSpec): Figure {
   const nose = put(head, sph(0.013), pink, 0, -0.016, 0.108);
   nose.scale.set(1.1, 0.8, 0.8);
   if (point) {
-    const mask = put(head, sph(0.076), dark, 0, -0.008, 0.032);
-    mask.scale.set(0.96, 0.8, 0.6);
+    // the mask has to sit on the face, not inside the skull, or a seal point
+    // reads as a plain white cat
+    const mask = put(head, sph(0.082), dark, 0, -0.006, 0.05);
+    mask.scale.set(0.98, 0.82, 0.72);
     mask.castShadow = false;
+    const brow = put(head, sph(0.05), dark, 0, 0.052, 0.062);
+    brow.scale.set(1.2, 0.5, 0.7);
+    brow.castShadow = false;
   }
   if (persian) {
     skull.scale.set(1.1, 0.96, 0.92);
