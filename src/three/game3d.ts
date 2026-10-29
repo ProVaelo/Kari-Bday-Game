@@ -22,8 +22,17 @@ import {
 } from "./figures";
 import { Hud, type HudModel, type HudTag, type Phase } from "./hud3d";
 import { studioEnvironment } from "./art";
+
 import { buildHomestead, type Homestead } from "./world3d";
 import type { PortraitJob } from "./portraits";
+
+/** Shortest signed difference between two angles, in (-PI, PI]. */
+const wrapPi = (a: number) => {
+  let x = a;
+  while (x > Math.PI) x -= Math.PI * 2;
+  while (x < -Math.PI) x += Math.PI * 2;
+  return x;
+};
 
 export interface CastCard {
   key: string;
@@ -1366,15 +1375,41 @@ export class Game3d {
       this.camLook.lerp(new THREE.Vector3(cake.x, cake.y - 0.12, cake.z), damp);
     } else {
       const target = new THREE.Vector3(this.player.pos.x, this.player.pos.y + 0.98, this.player.pos.z);
+
+      // Keys turn the camera as well as the thumb does, so a keyboard player can
+      // look around without a pointer.
+      let keyTurn = 0;
+      if (this.keys.has("KeyJ")) keyTurn += 1;
+      if (this.keys.has("KeyL")) keyTurn -= 1;
+      if (keyTurn !== 0) {
+        this.camYaw = wrapPi(this.camYaw + keyTurn * dt * 2.1);
+        this.manualCam = 0;
+      }
+
+      // While she runs forward and the player is not steering, ease the camera
+      // back behind her. Never while the thumb is dragging a turn, or the two
+      // would fight each other.
+      this.manualCam += dt;
+      const stick = this.hud.stickVector;
+      const stickX = stick ? Math.abs(stick.x) : 0;
+      if (this.player.speed > 0.7 && this.manualCam > 0.55 && stickX < 0.35) {
+        const diff = wrapPi(this.player.yaw + Math.PI - this.camYaw);
+        this.camYaw = wrapPi(this.camYaw + diff * Math.min(1, dt * 1.6));
+      }
+
       const yaw = this.camYaw;
       // a low, close angle: the eye sits near the character's shoulder and the
       // sky stays in frame, the way a life-sim camera frames a person
       const dist = 3.95;
       const height = 1.62;
       const desired = new THREE.Vector3(target.x + Math.sin(yaw) * dist, target.y + height, target.z + Math.cos(yaw) * dist);
-      // keep the camera out of the buildings
-      const blockedX = Math.abs(desired.x - -9) < 8.5 && Math.abs(desired.z - -12) < 6;
-      if (blockedX) desired.y += 1.6;
+      // Rather than hoisting the camera over the farmhouse, pull it in toward
+      // her: climbing made the whole world snap to a bird's-eye view.
+      const inHouse = desired.x > -18 && desired.x < 0.4 && desired.z > -18.5 && desired.z < -6.2;
+      if (inHouse) {
+        desired.lerp(target, 0.5);
+        desired.y += 0.45;
+      }
       this.camPos.lerp(desired, damp);
       this.camLook.lerp(target, damp);
     }
@@ -1392,10 +1427,13 @@ export class Game3d {
   }
 
   private freeCam: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null;
+  /** Seconds since the last manual camera input; gates the auto-recentre. */
+  private manualCam = 99;
 
+  /** Swing the camera. A full turn, so the view can go anywhere around her. */
   orbit(deltaX: number) {
-    this.camYaw -= deltaX * 0.005;
-    this.camYaw = clamp(this.camYaw, -1.1, 1.1);
+    this.camYaw = wrapPi(this.camYaw - deltaX * 0.0065);
+    this.manualCam = 0;
   }
 
   /* -------------------------------------------------------------------- view */

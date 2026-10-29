@@ -99,9 +99,9 @@ function eye(
   const w = 0.0215 * size;
   const white = put(g, sph(w, 20), eyeWhite, 0, 0, 0);
   white.scale.set(1, 1.06, 0.68);
-  const irisMesh = put(g, sph(w * 0.74, 20), std(iris, { rough: 0.3, env: 1 }), 0, 0, w * 0.44);
+  const irisMesh = put(g, sph(w * 0.6, 20), std(iris, { rough: 0.3, env: 1 }), 0, 0, w * 0.46);
   irisMesh.scale.set(1, 1, 0.6);
-  const pupil = put(g, sph(w * 0.36, 16), std(0x17110e, { rough: 0.24 }), 0, 0, w * 0.60);
+  const pupil = put(g, sph(w * 0.3, 16), std(0x17110e, { rough: 0.24 }), 0, 0, w * 0.62);
   pupil.scale.set(1, 1, 0.55);
   const glint = put(
     g,
@@ -115,11 +115,11 @@ function eye(
   glint.castShadow = false;
   // upper lid: a skin dome tipped forward, cropping the eye into an almond
   const lid = new THREE.Mesh(
-    new THREE.SphereGeometry(w * 1.05, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.46),
+    new THREE.SphereGeometry(w * 1.05, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.38),
     skin,
   );
-  lid.position.set(0, w * 0.09, 0);
-  lid.rotation.x = -0.17;
+  lid.position.set(0, w * 0.075, 0);
+  lid.rotation.x = -0.08;
   lid.scale.set(1.0, 1.04, 0.94);
   g.add(lid);
   // the lower lid is a shallow crescent; it catches the key light
@@ -341,63 +341,49 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
   // one ovoid skull, with the jaw tucked into the lower third
   const skull = put(head, sph(0.105, 36), skin, 0, 0.01, -0.002);
   skull.scale.set(1.0, 1.12, 1.02);
-  const jaw = put(head, sph(0.09, 30), skin, 0, -0.05, 0.014);
-  jaw.scale.set(0.93, 0.84, 0.96);
-  put(head, sph(0.028, 20), skin, 0, -0.1, 0.045).scale.set(1.15, 0.74, 0.86);
-  // cheekbones: the planes that catch the key light
+  const jaw = put(head, sph(0.09, 30), skin, 0, -0.044, 0.014);
+  jaw.scale.set(0.93, 0.8, 0.96);
+  // cheekbones, kept inside the face so they shade it rather than bump it
   for (const sx of [-1, 1]) {
-    put(head, sph(0.036, 20), skin, sx * 0.052, -0.032, 0.058).scale.set(1.0, 0.86, 0.78);
+    put(head, sph(0.024, 20), skin, sx * 0.048, -0.028, 0.04).scale.set(1.0, 0.82, 0.6);
   }
 
   for (const sx of [-1, 1]) {
-    const ear = put(head, sph(0.026, 20), skin, sx * 0.1, -0.004, -0.004);
+    const ear = put(head, sph(0.026, 20), skin, sx * 0.1, -0.004, -0.008);
     ear.scale.set(0.4, 1.0, 0.78);
-    const inner = put(head, sph(0.016, 16), skinDeep, sx * 0.104, -0.004, 0.002);
+    const inner = put(head, sph(0.016, 16), skinDeep, sx * 0.104, -0.004, -0.002);
     inner.scale.set(0.3, 0.62, 0.62);
-    const blush = put(head, sph(0.028, 18), std(0xd98f80, { rough: 0.9, opacity: 0.2 }), sx * 0.068, -0.046, 0.078);
-    blush.scale.set(1.05, 0.6, 0.22);
-    blush.castShadow = false;
-    // a whisper of shadow in the socket, so the eye sits in the face
-    const sock = put(
-      head,
-      sph(0.032, 18),
-      std(tint(spec.skin, -0.05).getHex(), { rough: 0.8, opacity: 0.5 }),
-      sx * 0.042,
-      0.01,
-      0.077,
-    );
-    sock.scale.set(1.15, 0.72, 0.34);
-    sock.castShadow = false;
   }
 
   const eyes = [
-    eye(head, 0.038, 0.004, 0.079, spec.eyes ?? 0x5b7a52, skin, 1.0),
-    eye(head, -0.038, 0.004, 0.079, spec.eyes ?? 0x5b7a52, skin, 1.0),
+    eye(head, 0.042, 0.004, 0.086, spec.eyes ?? 0x5b7a52, skin, 1.02),
+    eye(head, -0.042, 0.004, 0.086, spec.eyes ?? 0x5b7a52, skin, 1.02),
   ];
+  // brows sit below the hairline and proud of the fringe, a good deal darker
+  // than the hair, so a blonde still reads as having brows
+  const browMat = std(tint(spec.hair, -0.32).getHex(), { rough: 0.92 });
   for (const sx of [-1, 1]) {
-    const brow = put(head, rbox(0.048, 0.009, 0.013, 0.0045), std(spec.hair, { rough: 0.92 }), sx * 0.039, 0.049, 0.085);
-    brow.rotation.z = sx * 0.16;
-    brow.rotation.x = 0.22;
+    const brow = put(head, rbox(0.04, 0.0075, 0.011, 0.0035), browMat, sx * 0.042, 0.029, 0.0985);
+    brow.rotation.z = sx * 0.12;
+    brow.rotation.x = 0.2;
   }
 
-  // nose: a soft ridge running from the brow to a rounded tip
-  const nose = put(head, limb(0.011, 0.015, 0.05, 18, 0.1), skin, 0, -0.058, 0.096);
-  nose.rotation.x = -0.06;
-  put(head, sph(0.0125, 18), skin, 0, -0.036, 0.103).scale.set(1.05, 0.92, 1.0);
+  // nose: a narrow ridge and one small tip, so it shades the face instead of
+  // sitting on it as a stack of beads
+  const nose = put(head, limb(0.008, 0.012, 0.05, 16, 0.08), skin, 0, -0.054, 0.0935);
+  nose.rotation.x = -0.05;
+  put(head, sph(0.0105, 18), skin, 0, -0.032, 0.1).scale.set(1.05, 0.92, 1.0);
   for (const sx of [-1, 1]) {
-    put(head, sph(0.008, 14), skin, sx * 0.0105, -0.038, 0.098).scale.set(1, 0.85, 0.9);
-    const n = put(head, sph(0.0026, 10), std(0x8a5b4c, { rough: 0.9 }), sx * 0.0095, -0.042, 0.1);
+    const n = put(head, sph(0.0022, 10), std(0x8a5b4c, { rough: 0.9 }), sx * 0.0068, -0.0365, 0.0985);
     n.castShadow = false;
   }
 
-  // lips: small, closed, a touch darker than the skin
-  const lipMat = std(tint(spec.skin, -0.09).getHex(), { rough: 0.7, env: 0.6 });
-  for (const sx of [-1, 1]) {
-    put(head, sph(0.0125, 16), lipMat, sx * 0.009, -0.057, 0.0905).scale.set(1.35, 0.4, 0.58);
-  }
-  put(head, sph(0.0165, 18), lipMat, 0, -0.0655, 0.0895).scale.set(1.4, 0.44, 0.6);
-  const mouthLine = new THREE.Mesh(tor(0.0135, 0.0024, Math.PI * 0.62, 16), std(0x8e4f49, { rough: 0.7 }));
-  mouthLine.position.set(0, -0.0615, 0.0935);
+  // mouth: one soft lip mass with a line through it, not two stacked bars
+  const lipMat = std(tint(spec.skin, -0.2).getHex(), { rough: 0.7, env: 0.6 });
+  put(head, sph(0.019, 20), lipMat, 0, -0.06, 0.0905).scale.set(1.42, 0.34, 0.55);
+  put(head, sph(0.0165, 18), lipMat, 0, -0.0645, 0.0905).scale.set(1.36, 0.26, 0.55);
+  const mouthLine = new THREE.Mesh(tor(0.0115, 0.0021, Math.PI * 0.5, 16), std(0x8a4a44, { rough: 0.7 }));
+  mouthLine.position.set(0, -0.0596, 0.0934);
   mouthLine.rotation.z = Math.PI + Math.PI * 0.19;
   mouthLine.rotation.x = 0.25;
   head.add(mouthLine);
@@ -417,73 +403,80 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
   const hairMat = std(spec.hair, { rough: 0.88, env: 0.5 });
   const hairDeep = std(tint(spec.hair, -0.07).getHex(), { rough: 0.9, env: 0.45 });
   if (spec.hairStyle === "bob") {
-    // a heavy, rounded bob: crown, back mass, a curtain each side and a fringe
+    // The hair cap stops above the eyebrows; the fringe sweeps across the
+    // forehead and the curtains hang outside the cheeks. Nothing crosses the
+    // face itself.
     const crown = put(
       head,
-      new THREE.SphereGeometry(0.111, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.6),
+      new THREE.SphereGeometry(0.112, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.44),
       hairMat,
       0,
       0.012,
-      -0.012,
+      -0.006,
     );
-    crown.scale.set(1.05, 1.07, 1.06);
-    // a solid shell over the back half, so no scalp shows between the masses
+    crown.scale.set(1.05, 1.08, 1.06);
+    // the back half is a solid shell, so no scalp shows through
     const shell = put(
       head,
       new THREE.SphereGeometry(0.113, 34, 24, Math.PI, Math.PI, 0, Math.PI * 0.96),
       hairMat,
       0,
-      0.006,
-      -0.006,
+      0.004,
+      -0.008,
     );
     shell.scale.set(1.04, 1.06, 1.04);
-    const back = put(head, sph(0.098, 28), hairMat, 0, -0.024, -0.046);
-    back.scale.set(1.03, 1.06, 0.9);
-    const nape = put(head, sph(0.085, 26), hairMat, 0, -0.088, -0.03);
-    nape.scale.set(1.0, 0.62, 0.8);
+    const back = put(head, sph(0.1, 28), hairMat, 0, -0.03, -0.05);
+    back.scale.set(1.02, 1.04, 0.88);
+    const nape = put(head, sph(0.086, 26), hairMat, 0, -0.092, -0.03);
+    nape.scale.set(1.0, 0.6, 0.78);
+    // curtains: thin, outside the face, ending at the jaw
     for (const sx of [-1, 1]) {
-      const side = put(head, limb(0.034, 0.046, 0.165, 22, 0.06), hairMat, sx * 0.085, -0.165, 0.002);
-      side.rotation.z = sx * 0.05;
-      side.rotation.x = -0.03;
-      side.scale.z = 0.92;
+      const side = put(head, limb(0.024, 0.032, 0.145, 22, 0.05), hairMat, sx * 0.101, -0.145, -0.008);
+      side.rotation.z = sx * 0.04;
+      side.rotation.x = -0.02;
+      side.scale.z = 0.9;
     }
-    const f1 = put(head, rbox(0.125, 0.048, 0.07, 0.03), hairMat, -0.01, 0.07, 0.062);
-    f1.rotation.z = -0.1;
-    f1.rotation.x = 0.2;
-    const f2 = put(head, rbox(0.07, 0.052, 0.062, 0.026), hairMat, 0.058, 0.074, 0.05);
-    f2.rotation.z = 0.55;
-    f2.rotation.x = 0.1;
-    const f3 = put(head, rbox(0.055, 0.05, 0.058, 0.024), hairDeep, -0.066, 0.06, 0.05);
-    f3.rotation.z = -0.55;
+    // fringe: one sweep across the forehead, thickening to one side
+    // the fringe has to sit proud of the crown rim, or the hairline reads as a
+    // hard band across the forehead
+    const f1 = put(head, rbox(0.132, 0.058, 0.052, 0.026), hairMat, -0.01, 0.052, 0.088);
+    f1.rotation.z = -0.09;
+    f1.rotation.x = 0.42;
+    const f2 = put(head, rbox(0.076, 0.062, 0.05, 0.024), hairMat, 0.056, 0.05, 0.076);
+    f2.rotation.z = 0.5;
+    f2.rotation.x = 0.3;
+    const f3 = put(head, rbox(0.062, 0.058, 0.048, 0.022), hairDeep, -0.062, 0.046, 0.078);
+    f3.rotation.z = -0.5;
+    f3.rotation.x = 0.3;
   } else {
     const crown = put(
       head,
-      new THREE.SphereGeometry(0.108, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(0.109, 36, 24, 0, Math.PI * 2, 0, Math.PI * 0.42),
       hairMat,
       0,
       0.012,
-      -0.012,
+      -0.008,
     );
-    crown.scale.set(1.04, 1.05, 1.04);
+    crown.scale.set(1.04, 1.06, 1.04);
     const shell = put(
       head,
       new THREE.SphereGeometry(0.111, 34, 24, Math.PI, Math.PI, 0, Math.PI * 0.94),
       hairMat,
       0,
       0.004,
-      -0.006,
+      -0.008,
     );
     shell.scale.set(1.04, 1.05, 1.04);
-    const back = put(head, sph(0.096, 26), hairMat, 0, -0.022, -0.042);
+    const back = put(head, sph(0.096, 26), hairMat, 0, -0.028, -0.044);
     back.scale.set(1.0, 0.95, 0.86);
-    // a swept quiff, so the hair has direction rather than a helmet rim
-    const quiff = put(head, sph(0.055, 22), hairMat, 0.004, 0.082, 0.046);
-    quiff.scale.set(1.35, 0.92, 1.15);
-    quiff.rotation.z = 0.16;
+    // a swept quiff, standing up off the hairline
+    const quiff = put(head, sph(0.05, 22), hairMat, 0.004, 0.088, 0.036);
+    quiff.scale.set(1.4, 0.9, 1.2);
+    quiff.rotation.z = 0.14;
     for (const sx of [-1, 1]) {
-      const temple = put(head, rbox(0.022, 0.062, 0.05, 0.01), hairMat, sx * 0.092, 0.002, 0.016);
-      temple.rotation.z = sx * 0.06;
-      put(head, rbox(0.03, 0.03, 0.04, 0.012), hairDeep, sx * 0.07, 0.056, 0.06);
+      const temple = put(head, rbox(0.02, 0.05, 0.045, 0.01), hairMat, sx * 0.097, 0.006, 0.004);
+      temple.rotation.z = sx * 0.05;
+      put(head, rbox(0.026, 0.022, 0.034, 0.01), hairDeep, sx * 0.072, 0.052, 0.055);
     }
   }
 
@@ -592,22 +585,40 @@ export function makeCat(spec: CatSpec): Figure {
     scapula.castShadow = false;
   }
 
-  // coat markings are soft patches, never rings: the body stays one animal
-  if (spec.pattern === "tabby" || point) {
-    for (const [y, z, sx, sy] of [
-      [0.086, -0.085, 0.9, 0.2],
-      [0.092, 0.0, 1.0, 0.22],
-      [0.086, 0.085, 0.9, 0.2],
-    ] as const) {
-      const band = put(body, sph(0.072), dark, 0, y, z);
-      band.scale.set(sx, sy, 0.5);
-      band.castShadow = false;
+  /* ---------------------------------------------------------------- coat */
+
+  // A tabby is stripes over a body, not a handful of patches on the spine:
+  // bands wrap the ribs, a dark line runs the spine, and the chest/paws are pale.
+  if (spec.pattern === "tabby") {
+    // The trunk is an ellipsoid, so a stripe has to shrink as it moves toward
+    // the ends or it stands out of the coat like a hoop.
+    for (const z of [-0.115, -0.04, 0.035, 0.11]) {
+      const f = Math.sqrt(Math.max(0.06, 1 - Math.pow(z / 0.171, 2)));
+      const ring = put(body, sph(0.1148, 26), dark, 0, 0.002, z);
+      ring.scale.set(0.952 * f, 0.936 * f, 0.055);
+      ring.castShadow = false;
     }
+    const dorsal = put(body, sph(0.1, 24), dark, 0, 0.078, -0.015);
+    dorsal.scale.set(0.3, 0.24, 1.55);
+    dorsal.castShadow = false;
+    const chestPatch = put(body, sph(0.062, 20), light, 0, -0.052, 0.145);
+    chestPatch.scale.set(0.85, 0.5, 0.45);
+    chestPatch.castShadow = false;
   }
+  // A tuxedo is black with a white shirt front, chin, belly and socks.
   if (tuxedo) {
     const bib = put(body, sph(0.078), light, 0, 0.006, 0.148);
     bib.scale.set(0.78, 1.05, 0.45);
     bib.castShadow = false;
+    const belly = put(body, sph(0.082), light, 0, -0.072, 0.02);
+    belly.scale.set(0.72, 0.34, 1.35);
+    belly.castShadow = false;
+  }
+  // A seal point is a pale body with dark points, and a cream chest.
+  if (point) {
+    const chestPatch = put(body, sph(0.07, 20), light, 0, -0.04, 0.142);
+    chestPatch.scale.set(0.88, 0.62, 0.5);
+    chestPatch.castShadow = false;
   }
   if (persian) {
     const ruff = put(body, sph(0.088), light, 0, 0.0, 0.132);
@@ -631,9 +642,38 @@ export function makeCat(spec: CatSpec): Figure {
     skull.scale.set(1.1, 0.96, 0.92);
     const flat = put(head, sph(0.06), light, 0, -0.02, 0.062);
     flat.scale.set(1.2, 0.85, 0.62);
-    const grump = put(head, rbox(0.05, 0.01, 0.012, 0.004), fur(spec.dark), 0.026, 0.05, 0.084);
-    grump.rotation.z = 0.18;
-    grump.castShadow = false;
+    for (const sx of [-1, 1]) {
+      const grump = put(head, rbox(0.042, 0.01, 0.012, 0.004), fur(spec.dark), sx * 0.03, 0.052, 0.082);
+      grump.rotation.z = -sx * 0.3;
+      grump.castShadow = false;
+    }
+    // long fur under the chin, so the ruff reads as a mane
+    const mane = put(head, sph(0.07, 22), light, 0, -0.05, 0.03);
+    mane.scale.set(1.15, 0.72, 0.95);
+    mane.castShadow = false;
+  }
+  // forehead and cheek striping: the "M" a tabby is known by
+  if (spec.pattern === "tabby") {
+    for (const [dx, tilt] of [[-0.024, 0.34], [0, 0], [0.024, -0.34]] as const) {
+      const mark = put(head, rbox(0.011, 0.042, 0.012, 0.004), dark, dx, 0.062, 0.042);
+      mark.rotation.z = tilt;
+      mark.rotation.x = 0.5;
+      mark.castShadow = false;
+    }
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 2; i++) {
+        const cheek = put(head, rbox(0.03, 0.008, 0.01, 0.003), dark, sx * 0.062, -0.008 - i * 0.017, 0.05);
+        cheek.rotation.z = sx * 0.2;
+        cheek.castShadow = false;
+      }
+    }
+  }
+  // tuxedo: a white chin and a narrow blaze up the nose bridge
+  if (tuxedo) {
+    put(head, sph(0.032, 20), light, 0, -0.046, 0.072).scale.set(1.2, 0.55, 0.7);
+    const blaze = put(head, rbox(0.016, 0.05, 0.01, 0.004), light, 0, 0.016, 0.088);
+    blaze.rotation.x = 0.3;
+    blaze.castShadow = false;
   }
   for (const sx of [-1, 1]) {
     const ear = put(head, cone(0.043, 0.082, 18), point ? dark : base, sx * 0.055, 0.072, -0.008);
@@ -667,8 +707,25 @@ export function makeCat(spec: CatSpec): Figure {
   for (const [x, y, z] of legSpots) {
     const hip = joint(pivot, x, y, z);
     put(hip, cap(0.029, 0.12, 14), point ? dark : base, 0, -0.07, 0);
-    const paw = put(hip, sph(0.036), tuxedo || point ? light : base, 0, -0.145, 0.02);
+    if (spec.pattern === "tabby") {
+      for (let i = 0; i < 2; i++) {
+        const cuff = new THREE.Mesh(tor(0.0295, 0.0055, Math.PI * 2, 14), dark);
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.y = -0.055 - i * 0.032;
+        cuff.castShadow = false;
+        hip.add(cuff);
+      }
+    }
+    const pawColour = point ? dark : tuxedo ? light : base;
+    const paw = put(hip, sph(0.036), pawColour, 0, -0.145, 0.02);
     paw.scale.set(1, 0.68, 1.35);
+    if (tuxedo) {
+      const sock = new THREE.Mesh(tor(0.0305, 0.007, Math.PI * 2, 14), light);
+      sock.rotation.x = Math.PI / 2;
+      sock.position.y = -0.113;
+      sock.castShadow = false;
+      hip.add(sock);
+    }
     legs.push(hip);
   }
 
@@ -679,13 +736,13 @@ export function makeCat(spec: CatSpec): Figure {
   let parent: THREE.Object3D = tailRoot;
   for (let i = 0; i < 4; i++) {
     const seg = joint(parent, 0, 0, i === 0 ? 0 : -0.075);
-    const r = 0.024 - i * 0.0035;
-    const mesh = put(seg, cap(r, 0.055, 14), point ? dark : base, 0, 0, -0.045);
+    const r = 0.025 - i * 0.0022;
+    const mesh = put(seg, cap(persian ? r + 0.008 : r, 0.07, 14), point ? dark : base, 0, 0, -0.038);
     mesh.rotation.x = Math.PI / 2;
-    if (i === 1 || i === 2) {
-      const band = new THREE.Mesh(tor(r + 0.002, 0.006, Math.PI * 2, 16), dark);
+    if (spec.pattern === "tabby" && (i === 1 || i === 2)) {
+      const band = new THREE.Mesh(tor(r + 0.0006, 0.004, Math.PI * 2, 16), dark);
       band.rotation.x = Math.PI / 2;
-      band.position.z = -0.045;
+      band.position.z = -0.038;
       band.castShadow = false;
       seg.add(band);
     }
@@ -921,67 +978,104 @@ export function makeDog(spec: DogSpec): Figure {
   const pivot = joint(root);
   const body = joint(pivot, 0, 0.55, 0);
 
-  // deep chest, tucked waist, rounded rump: a working dog's silhouette
-  const rib = put(body, sph(0.148), base, 0, 0, 0);
-  rib.scale.set(0.96, 0.94, 1.32);
-  const chest = put(body, sph(0.142), base, 0, -0.012, 0.135);
-  chest.scale.set(1.0, 1.08, 0.9);
-  const waist = put(body, sph(0.11), base, 0, 0.03, -0.2);
-  waist.scale.set(0.94, 0.9, 1.05);
-  const rump = put(body, sph(0.118), base, 0, 0.02, -0.26);
-  rump.scale.set(1.0, 0.98, 0.9);
+  // One lathed torso from tail root to neck: a level back, a deep chest and a
+  // tucked waist. Four overlapping spheres made a row of bubbles; this is a
+  // single surface, so the topline reads as one animal.
+  // profile runs from the tail root to the neck; the torso is lathed from it
+  const DOG_PROFILE: Array<[number, number]> = [
+    [0.045, -0.315],
+    [0.086, -0.305],
+    [0.116, -0.27],
+    [0.125, -0.19],
+    [0.113, -0.1],
+    [0.134, 0.0],
+    [0.148, 0.09],
+    [0.139, 0.17],
+    [0.111, 0.225],
+    [0.062, 0.248],
+  ];
+  const torso = put(body, profile(DOG_PROFILE), base, 0, 0, 0);
+  torso.rotation.x = Math.PI / 2;
+  torso.scale.set(0.92, 1, 1.0);
+  const radiusAt = (z: number) => {
+    for (let i = 1; i < DOG_PROFILE.length; i++) {
+      const [r0, y0] = DOG_PROFILE[i - 1];
+      const [r1, y1] = DOG_PROFILE[i];
+      if (z <= y1) {
+        const t = Math.min(1, Math.max(0, (z - y0) / (y1 - y0)));
+        return r0 + (r1 - r0) * t;
+      }
+    }
+    return DOG_PROFILE[DOG_PROFILE.length - 1][0];
+  };
 
-  // brindle: soft darker veils over the ribs, plus a pale chest blaze
-  for (let i = 0; i < 5; i++) {
-    const veil = put(body, sph(0.086), dark, 0.0, 0.055, -0.21 + i * 0.105);
-    veil.scale.set(1.02, 0.52, 0.12);
-    veil.rotation.y = 0.08 * i;
-    veil.castShadow = false;
+  // brindle: brush strokes on the flanks, following the ribs. Passed around the
+  // whole barrel they read as hoops, so they stay on the sides where a coat
+  // actually shows them.
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const z = -0.19 + i * 0.055 + (i % 3) * 0.012;
+      const r = radiusAt(z);
+      const stroke = put(body, sph(0.05, 18), dark, sx * r * 0.92, 0.008 + (i % 2) * 0.02, z);
+      stroke.scale.set(0.16, 0.62 + (i % 3) * 0.16, 0.16 + (i % 4) * 0.02);
+      stroke.rotation.z = sx * (0.1 + (i % 4) * 0.18);
+      stroke.rotation.y = sx * (0.1 + (i % 2) * 0.2);
+      stroke.castShadow = false;
+    }
   }
-  const blaze = put(body, sph(0.07), light, 0, -0.02, 0.215);
-  blaze.scale.set(0.7, 1.0, 0.32);
-  blaze.castShadow = false;
+  // pale chest bib, standing on the front of the ribs so it reads at a glance
+  const bib = put(body, rbox(0.115, 0.17, 0.022, 0.04), light, 0, -0.035, 0.212);
+  bib.rotation.x = -0.3;
+  bib.castShadow = false;
 
-  const neck = joint(body, 0, 0.11, 0.16);
-  neck.rotation.x = -0.78;
-  put(neck, cap(0.072, 0.16, 16), base, 0, 0.075, 0);
-  const ruff = put(neck, sph(0.085), light, 0, 0.06, 0.02);
-  ruff.scale.set(0.9, 0.9, 0.8);
+  // neck: one tapered column out of the shoulders, not a ball on the withers
+  const neck = joint(body, 0, 0.03, 0.185);
+  neck.rotation.x = 0.62;
+  put(neck, limb(0.068, 0.092, 0.21, 22, 0.05), base, 0, 0, 0);
+  // a wide, flat ruff at the base blends the neck into the shoulders, so the
+  // topline has no step in it
+  const ruff = put(body, sph(0.09, 24), light, 0, 0.045, 0.185);
+  ruff.scale.set(1.0, 0.55, 0.6);
+  ruff.castShadow = false;
 
-  const head = joint(body, 0, 0.315, 0.235);
-  const skull = put(head, sph(0.093), base, 0, 0, 0);
-  skull.scale.set(0.98, 1.0, 1.08);
-  const forehead = put(head, sph(0.06), base, 0, 0.035, 0.03);
-  forehead.scale.set(0.95, 0.85, 0.95);
-  forehead.castShadow = false;
-  const muzzle = put(head, cap(0.052, 0.075, 18), base, 0, -0.024, 0.1);
+  const head = joint(body, 0, 0.18, 0.33);
+  const skull = put(head, sph(0.09, 30), base, 0, 0.004, -0.004);
+  skull.scale.set(0.98, 1.02, 1.06);
+  // a stop between the forehead and the muzzle, the way a dog's face breaks
+  const stop = put(head, sph(0.056, 24), base, 0, 0.028, 0.048);
+  stop.scale.set(1.0, 0.78, 0.8);
+  stop.castShadow = false;
+  const muzzle = put(head, cap(0.045, 0.055, 18), base, 0, -0.028, 0.088);
   muzzle.rotation.x = Math.PI / 2;
-  muzzle.scale.set(1.0, 1.0, 0.8);
-  const jaw = put(head, sph(0.045), light, 0, -0.058, 0.105);
-  jaw.scale.set(1.0, 0.55, 1.12);
-  const nose = put(head, sph(0.026), std(0x2f2622, { rough: 0.5 }), 0, -0.026, 0.155);
+  muzzle.scale.set(1.0, 1.0, 0.9);
+  const jaw = put(head, sph(0.043, 22), light, 0, -0.055, 0.085);
+  jaw.scale.set(1.0, 0.55, 1.1);
+  const nose = put(head, sph(0.025, 20), std(0x2f2622, { rough: 0.5 }), 0, -0.024, 0.137);
   nose.scale.set(1.15, 0.85, 0.85);
-  const mouth = put(head, tor(0.028, 0.006, Math.PI * 0.7, 14), std(0x5a4438, { rough: 0.8 }), 0, -0.055, 0.122);
+  const mouth = put(head, tor(0.027, 0.0055, Math.PI * 0.7, 14), std(0x5a4438, { rough: 0.8 }), 0, -0.052, 0.104);
   mouth.rotation.z = Math.PI + Math.PI * 0.15;
   mouth.rotation.x = 0.5;
   mouth.castShadow = false;
 
   for (const sx of [-1, 1]) {
-    const eye = put(head, sph(0.021), std(0x4a3524, { rough: 0.3, env: 0.9 }), sx * 0.046, 0.03, 0.078);
-    eye.scale.set(1, 0.92, 0.6);
-    put(head, sph(0.0075), std(0x141010, { rough: 0.3 }), sx * 0.047, 0.03, 0.09).castShadow = false;
-    put(head, sph(0.004), std(0xffffff, { rough: 0.2 }), sx * 0.04, 0.038, 0.094).castShadow = false;
-    const brow = put(head, rbox(0.04, 0.011, 0.016, 0.005), dark, sx * 0.046, 0.062, 0.078);
+    const socket = put(head, sph(0.026, 20), std(0xf4e7d3, { rough: 0.5 }), sx * 0.046, 0.03, 0.06);
+    socket.scale.set(1, 0.92, 0.5);
+    socket.castShadow = false;
+    const eye = put(head, sph(0.0195, 20), std(0x4a3524, { rough: 0.3, env: 0.9 }), sx * 0.047, 0.03, 0.068);
+    eye.scale.set(1, 0.95, 0.6);
+    put(head, sph(0.0095, 16), std(0x141010, { rough: 0.3 }), sx * 0.048, 0.03, 0.078).castShadow = false;
+    put(head, sph(0.0038, 12), std(0xffffff, { rough: 0.2 }), sx * 0.041, 0.037, 0.081).castShadow = false;
+    const brow = put(head, rbox(0.038, 0.01, 0.015, 0.005), dark, sx * 0.044, 0.058, 0.068);
     brow.rotation.z = -sx * 0.18;
     brow.castShadow = false;
     // floppy ear, hanging forward from the skull
-    const earRoot = joint(head, sx * 0.084, 0.05, -0.02);
+    const earRoot = joint(head, sx * 0.08, 0.046, -0.018);
     earRoot.rotation.z = sx * 0.2;
     earRoot.rotation.x = -0.22;
-    const ear = put(earRoot, cap(0.04, 0.09, 16), dark, 0, -0.058, 0);
-    ear.scale.set(1, 1, 0.5);
-    const inner = put(earRoot, cap(0.024, 0.05, 14), pink, 0, -0.055, 0.013);
-    inner.scale.set(1, 1, 0.38);
+    const ear = put(earRoot, limb(0.038, 0.03, 0.13, 18, 0.05), dark, 0, -0.13, 0);
+    ear.scale.z = 0.5;
+    const inner = put(earRoot, limb(0.024, 0.018, 0.09, 14, 0), pink, 0, -0.1, 0.012);
+    inner.scale.z = 0.36;
     inner.castShadow = false;
   }
 
@@ -989,43 +1083,43 @@ export function makeDog(spec: DogSpec): Figure {
   const legs: THREE.Group[] = [];
   const forearms: THREE.Group[] = [];
   const spots: Array<[number, number, number]> = [
-    [0.104, 0.45, 0.155],
-    [-0.104, 0.45, 0.155],
-    [0.112, 0.45, -0.185],
-    [-0.112, 0.45, -0.185],
+    [0.1, 0.45, 0.135],
+    [-0.1, 0.45, 0.135],
+    [0.105, 0.45, -0.17],
+    [-0.105, 0.45, -0.17],
   ];
   for (const [x, y, z] of spots) {
     const hip = joint(pivot, x, y, z);
-    put(hip, cap(0.054, 0.15, 16), base, 0, -0.085, 0);
+    put(hip, limb(0.048, 0.058, 0.185, 18, 0.08), base, 0, -0.185, 0);
     const elbow = joint(hip, 0, -0.19, 0);
-    put(elbow, cap(0.041, 0.13, 16), base, 0, -0.075, 0);
-    const paw = put(elbow, sph(0.05), light, 0, -0.163, 0.018);
-    paw.scale.set(1, 0.68, 1.25);
+    put(elbow, limb(0.036, 0.046, 0.16, 18, 0.05), base, 0, -0.16, 0);
+    const paw = put(elbow, sph(0.042, 20), light, 0, -0.166, 0.016);
+    paw.scale.set(1, 0.62, 1.25);
     legs.push(hip);
     forearms.push(elbow);
   }
 
   /* tail: up and happily wagging */
-  const tailRoot = joint(pivot, 0, 0.66, -0.33);
-  tailRoot.rotation.x = 1.35;
+  const tailRoot = joint(pivot, 0, 0.575, -0.265);
+  tailRoot.rotation.x = 1.28;
   const tailJoints: THREE.Group[] = [];
   let parent: THREE.Object3D = tailRoot;
   for (let i = 0; i < 3; i++) {
-    const seg = joint(parent, 0, 0, i === 0 ? 0 : -0.1);
-    const mesh = put(seg, cap(0.034 - i * 0.007, 0.085, 14), i === 2 ? light : base, 0, 0, -0.055);
+    const seg = joint(parent, 0, 0, i === 0 ? 0 : -0.075);
+    const mesh = put(seg, cap(0.034 - i * 0.004, 0.08, 16), i === 2 ? light : base, 0, 0, -0.04);
     mesh.rotation.x = Math.PI / 2;
     tailJoints.push(seg);
     parent = seg;
   }
 
   const collar = new THREE.Group();
-  const band = new THREE.Mesh(tor(0.09, 0.014, Math.PI * 2, 26), std(C.rust, { rough: 0.55 }));
+  const band = new THREE.Mesh(tor(0.076, 0.012, Math.PI * 2, 26), std(C.rust, { rough: 0.55 }));
   band.rotation.x = Math.PI / 2;
   band.scale.set(1.0, 0.9, 1);
   collar.add(band);
-  put(collar, sph(0.024), std(C.gold, { rough: 0.25, metal: 0.7 }), 0, -0.018, 0.088).castShadow = false;
-  collar.position.set(0, 0.12, 0.15);
-  collar.rotation.x = -0.6;
+  put(collar, sph(0.019), std(C.gold, { rough: 0.25, metal: 0.7 }), 0, 0, 0.076).castShadow = false;
+  collar.position.set(0, 0.108, 0.252);
+  collar.rotation.x = -(Math.PI / 2 - 0.62);
   body.add(collar);
 
   let gait = 0;
