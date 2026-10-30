@@ -26,6 +26,12 @@
       <canvas id="hud3d" aria-hidden="true"></canvas>
       <noscript>This game needs JavaScript enabled.</noscript>
 
+      <!--
+        A frame-rate readout for measuring a real handset. Hidden until asked for,
+        and tapping it puts it away again, since a phone has no F key.
+      -->
+      <button id="perf" class="hidden" type="button" aria-label="Frame rate — tap to hide"></button>
+
       <div id="ui">
         <section id="title" class="panel card" aria-labelledby="title-h">
           <p class="eyebrow">November 2nd · the homestead</p>
@@ -92,6 +98,7 @@
             <li>Ella spooks at fast feet. Pree Pree needs you to stand still. Garfield wants the lasagna from the porch. Pheoby wants the wand from the hay barn. Frank counts exactly three pets.</li>
             <li>Herd the nine birds down the run into the coop. Every find lands in the album.</li>
             <li>At six the cake is waiting: hold the paw to breathe in, let go to blow out all forty-one candles.</li>
+            <li><strong>Frame rate</strong> shows fps and draw calls — press F, or the button in the pause menu. Tap the readout to put it away.</li>
           </ul>
           <div class="row">
             <button id="help-close" class="btn primary" type="button">Back</button>
@@ -106,6 +113,9 @@
             <button id="resume" class="btn primary" type="button">Resume</button>
             <button id="pause-help" class="btn ghost" type="button">How to play</button>
             <button id="pause-album" class="btn ghost" type="button">The album</button>
+            <button id="pause-perf" class="btn ghost" type="button" aria-pressed="false">
+              Frame rate
+            </button>
           </div>
         </section>
       </div>
@@ -124,6 +134,7 @@
           <button id="a-pause" type="button" hidden>Pause</button>
           <button id="a-help" type="button" aria-keyshortcuts="H">How to play</button>
           <button id="a-mute" type="button" aria-pressed="false">Sound on</button>
+          <button id="a-perf" type="button" aria-pressed="false" aria-keyshortcuts="F">Frame rate</button>
         </div>
         <div class="a11y-row" id="a-walk">
           <span class="a11y-label">Walk</span>

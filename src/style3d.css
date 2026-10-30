@@ -457,6 +457,50 @@ h2 {
   color: var(--ink);
 }
 
+/* --------------------------------------------------------------------- perf */
+
+/*
+  Sits under the album ribbon, out of the way of every control the game draws.
+  A button rather than a div so a tap puts it away on a phone.
+*/
+#perf {
+  position: fixed;
+  z-index: 18;
+  left: 14px;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  appearance: none;
+  margin: 0;
+  padding: 7px 11px;
+  /* a button will not shrink-to-fit preformatted text on its own */
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  border: 1px solid rgba(247, 233, 207, 0.22);
+  border-radius: 10px;
+  background: rgba(24, 16, 12, 0.72);
+  color: var(--cream);
+  /* whatever monospace the device has, then the game's own face as a last
+     resort, so the numbers never fall back to nothing */
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Nunito", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: pre;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#perf .hot {
+  color: var(--gold);
+}
+
+#perf .cold {
+  color: #e8a07c;
+}
+
 /* --------------------------------------------------------------- accessible */
 
 .sr-only {

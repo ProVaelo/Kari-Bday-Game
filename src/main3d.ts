@@ -92,6 +92,95 @@ function toggleMute() {
   announce(muted ? "Sound off" : "Sound on");
 }
 
+/* ------------------------------------------------------------------- perf */
+
+/*
+ * The frame-rate readout. FPS is averaged over a quarter second and paired with
+ * the worst frame in that window, because a phone that holds 60 and stutters to
+ * 20 once a second feels bad even though the average looks fine. Draw calls and
+ * triangles come straight from the renderer for the frame just drawn.
+ */
+const perfEl = document.getElementById("perf") as HTMLButtonElement | null;
+const PERF_KEY = "forty-one-candles:perf";
+let perfOn = false;
+let perfFrames = 0;
+let perfElapsed = 0;
+let perfWorst = 0;
+let perfFpsEl: HTMLElement | null = null;
+let perfMsEl: HTMLElement | null = null;
+let perfCallsEl: HTMLElement | null = null;
+let perfTrisEl: HTMLElement | null = null;
+
+if (perfEl) {
+  // built once so the numbers only ever change text, never the layout
+  perfEl.innerHTML =
+    '<span class="fps">--</span> fps   worst <span class="ms">--</span> ms\n' +
+    '<span class="calls">---</span> calls   <span class="tris">--</span> tris';
+  perfFpsEl = perfEl.querySelector(".fps");
+  perfMsEl = perfEl.querySelector(".ms");
+  perfCallsEl = perfEl.querySelector(".calls");
+  perfTrisEl = perfEl.querySelector(".tris");
+}
+
+function setPerf(on: boolean) {
+  perfOn = on;
+  perfFrames = 0;
+  perfElapsed = 0;
+  perfWorst = 0;
+  perfEl?.classList.toggle("hidden", !on);
+  for (const id of ["pause-perf", "a-perf"]) {
+    document.getElementById(id)?.setAttribute("aria-pressed", String(on));
+  }
+  try {
+    localStorage.setItem(PERF_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: the toggle simply is not remembered */
+  }
+}
+
+try {
+  perfOn = localStorage.getItem(PERF_KEY) === "1";
+} catch {
+  perfOn = false;
+}
+setPerf(perfOn);
+
+perfEl?.addEventListener("click", () => setPerf(false));
+for (const id of ["pause-perf", "a-perf"]) {
+  document.getElementById(id)?.addEventListener("click", () => setPerf(!perfOn));
+}
+
+function samplePerf(dt: number, calls: number, tris: number) {
+  if (!perfOn || !perfEl) return;
+  // a tab switched away from, or a long stall, is not a frame rate
+  if (dt > 0.5) {
+    perfFrames = 0;
+    perfElapsed = 0;
+    perfWorst = 0;
+    return;
+  }
+  perfFrames++;
+  perfElapsed += dt;
+  if (dt > perfWorst) perfWorst = dt;
+  if (perfElapsed < 0.25) return;
+
+  const fps = perfFrames / perfElapsed;
+  const worstMs = perfWorst * 1000;
+  if (perfFpsEl) {
+    perfFpsEl.textContent = fps.toFixed(0).padStart(2);
+    perfFpsEl.className = fps >= 50 ? "fps hot" : fps >= 30 ? "fps" : "fps cold";
+  }
+  if (perfMsEl) perfMsEl.textContent = worstMs.toFixed(0).padStart(2);
+  if (perfCallsEl) perfCallsEl.textContent = String(calls).padStart(4);
+  if (perfTrisEl) {
+    perfTrisEl.textContent = tris >= 1e6 ? `${(tris / 1e6).toFixed(2)} M` : `${Math.round(tris / 1e3)} k`;
+  }
+
+  perfFrames = 0;
+  perfElapsed = 0;
+  perfWorst = 0;
+}
+
 /* --------------------------------------------------------------- buttons */
 
 const on = (id: string, fn: (e: Event) => void) => {
@@ -298,6 +387,11 @@ window.addEventListener("keydown", (e) => {
     openHelp();
     return;
   }
+  if (e.code === "KeyF") {
+    setPerf(!perfOn);
+    announce(perfOn ? "Frame rate on" : "Frame rate off");
+    return;
+  }
 
   if (game.albumOpen || helpOpen || (overlay.current !== null && overlay.current !== "album")) return;
   if (e.repeat && (e.code === "Space" || e.code === "Enter")) return;
@@ -378,6 +472,7 @@ async function boot() {
     last = now;
     game.update(dt);
     game.render();
+    samplePerf(dt, game.renderer.info.render.calls, game.renderer.info.render.triangles);
     syncPanels();
 
     a11yTick += dt;
