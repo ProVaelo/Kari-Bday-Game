@@ -8,7 +8,7 @@
  * through.
  */
 import * as THREE from "three";
-import { C, cap, cone, cyl, joint, put, rbox, sph, std, tor } from "./art";
+import { C, cap, cone, cyl, joint, mergeStatic, put, rbox, sph, std, tor } from "./art";
 
 export interface Obstacle {
   kind: "rect" | "circle";
@@ -282,6 +282,7 @@ function addCake(table: THREE.Group, flames: THREE.Object3D[]): Spot {
       const cz = Math.sin(a) * radius;
       put(stand, cyl(0.022, 0.022, 0.18, 10), std(candleColours[made % candleColours.length], { rough: 0.6 }), cx, y + 0.09, cz);
       const flame = joint(stand, cx, y + 0.2, cz);
+      flame.userData.dynamic = true; // toggled when a candle is blown out
       const f = put(flame, cone(0.028, 0.09, 12), glowMat(0xffc46a, 2.4), 0, 0.02, 0);
       f.castShadow = false;
       flames.push(flame);
@@ -1042,6 +1043,7 @@ function addPond(root: THREE.Object3D, obstacles: Obstacle[]) {
   for (let i = 0; i < 3; i++) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.16 });
     const ring = new THREE.Mesh(tor(1, 0.012, Math.PI * 2, 40), mat);
+    ring.userData.dynamic = true; // expands and fades every frame
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.335;
     p.add(ring);
@@ -1242,6 +1244,7 @@ export function buildHomestead(): Homestead {
   const butterflies: THREE.Object3D[] = [];
   for (let i = 0; i < 6; i++) {
     const b = joint(root, (rnd(i + 90) - 0.5) * 26, 0.9, (rnd(i + 120) - 0.5) * 22);
+    b.userData.dynamic = true;
     const wingMat = std([C.flowerB, C.flowerA, 0xfdf8ee][i % 3], { rough: 0.8, emissive: 0x332211, emissiveIntensity: 0.1 });
     for (const sx of [-1, 1]) {
       const w = put(b, sph(0.09, 10), wingMat, sx * 0.07, 0, 0);
@@ -1256,6 +1259,7 @@ export function buildHomestead(): Homestead {
   const cloudMat = std(0xffffff, { rough: 1, emissive: 0xdfe9f2, emissiveIntensity: 0.18, env: 0.2 });
   for (let i = 0; i < 7; i++) {
     const c = joint(root, (rnd(i + 9) - 0.5) * 90, 24 + rnd(i + 3) * 10, -20 + rnd(i + 33) * 70);
+    c.userData.dynamic = true;
     const puffs = 3 + Math.floor(rnd(i + 4) * 3);
     for (let k = 0; k < puffs; k++) {
       const r = 2.2 + rnd(i * 7 + k) * 2.6;
@@ -1310,6 +1314,10 @@ export function buildHomestead(): Homestead {
   spots.finaleKari = { x: HOUSE.x + 0.2, y: PORCH.h, z: HOUSE.z + 7.0 };
   spots.finaleEric = { x: HOUSE.x + 4.6, y: PORCH.h, z: HOUSE.z + 6.7 };
   spots.cakeTop = { x: HOUSE.x + 3.1 + 0.78, y: 1.62, z: HOUSE.z + 7.2 - 0.05 };
+
+  // Everything above is scenery that never moves, so bake it down: the whole
+  // homestead becomes a handful of meshes instead of a few thousand.
+  mergeStatic(root);
 
   return {
     root,

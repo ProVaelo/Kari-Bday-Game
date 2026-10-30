@@ -10,6 +10,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 /** A warm, clean palette: painted-wood farmhouse colours, meadow greens. */
 export const C = {
@@ -113,6 +114,112 @@ export function std(color: number, o: MatOpts = {}): THREE.MeshStandardMaterial 
 /** Velvet-fur material: same smooth read, but it catches a little more light. */
 export const fur = (color: number, rough = 0.95) => std(color, { rough, env: 0.35 });
 export const metal = (color: number) => std(color, { rough: 0.35, metal: 0.85, env: 1 });
+
+/**
+ * Collapses every static mesh under `root` into one mesh per material and
+ * shadow-flag combination.
+ *
+ * The homestead is assembled from a few thousand small parts — every board,
+ * every leaf, every finger of fence — which is lovely to build and expensive to
+ * draw: each one is a draw call in the colour pass and another in the shadow
+ * pass. Nothing here moves, so they can be baked down into a handful of meshes
+ * with no visual difference at all.
+ *
+ * Anything with `userData.dynamic` (and its children) is left alone: the candle
+ * flames, the butterflies, the clouds and the pond ripples are all animated per
+ * frame. Transparent materials are also skipped, since they rely on draw order.
+ */
+export function mergeStatic(root: THREE.Object3D): { before: number; after: number } {
+  root.updateMatrixWorld(true);
+
+  const dynamic = new Set<THREE.Object3D>();
+  root.traverse((o) => {
+    if (o.userData && o.userData.dynamic) dynamic.add(o);
+  });
+  const isDynamic = (o: THREE.Object3D) => {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (dynamic.has(p)) return true;
+    return false;
+  };
+
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map<
+    string,
+    { mat: THREE.Material; geos: THREE.BufferGeometry[]; meshes: THREE.Mesh[]; cast: boolean; receive: boolean }
+  >();
+  let before = 0;
+
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    before += 1;
+    if (isDynamic(m)) return;
+    const mat = m.material as THREE.Material;
+    // transparent parts rely on their own draw order, so they stay as they are
+    if (mat.transparent) return;
+
+    const geo = m.geometry.clone();
+    // primitives disagree about which attributes they carry; a shared set of
+    // position/normal/uv is what lets a cylinder merge with a lathe
+    if (!geo.getAttribute("normal")) geo.computeVertexNormals();
+    const pos = geo.getAttribute("position");
+    if (!geo.getAttribute("uv") && pos) {
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+    }
+    for (const name of Object.keys(geo.attributes)) {
+      if (name !== "position" && name !== "normal" && name !== "uv") geo.deleteAttribute(name);
+    }
+    geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toRoot, m.matrixWorld));
+
+    // Bucket by material *and* by a coarse patch of ground. One giant mesh per
+    // material would never be frustum-culled — the whole world would be drawn
+    // even when you are looking at the porch — so parts are grouped by where
+    // they stand and each patch culls on its own.
+    const wp = new THREE.Vector3().setFromMatrixPosition(m.matrixWorld);
+    const cell = `${Math.floor(wp.x / 24)},${Math.floor(wp.z / 24)}`;
+    const key = `${mat.uuid}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}|${cell}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat, geos: [], meshes: [], cast: m.castShadow, receive: m.receiveShadow };
+      buckets.set(key, bucket);
+    }
+    bucket.geos.push(geo);
+    bucket.meshes.push(m);
+  });
+
+  for (const bucket of buckets.values()) {
+    // a lone mesh is already a single draw call
+    if (bucket.geos.length < 2) {
+      for (const g of bucket.geos) g.dispose();
+      continue;
+    }
+    // mergeGeometries refuses a mix of indexed and non-indexed inputs
+    if (bucket.geos.some((g) => !g.index) && bucket.geos.some((g) => g.index)) {
+      for (let i = 0; i < bucket.geos.length; i++) {
+        if (bucket.geos[i].index) {
+          const flat = bucket.geos[i].toNonIndexed();
+          bucket.geos[i].dispose();
+          bucket.geos[i] = flat;
+        }
+      }
+    }
+    const merged = mergeGeometries(bucket.geos, false);
+    for (const g of bucket.geos) g.dispose();
+    if (!merged) continue;
+
+    const mesh = new THREE.Mesh(merged, bucket.mat);
+    mesh.castShadow = bucket.cast;
+    mesh.receiveShadow = bucket.receive;
+    root.add(mesh);
+    // the merged copy is in place, so the parts it replaces can go
+    for (const m of bucket.meshes) m.removeFromParent();
+  }
+
+  let after = 0;
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) after += 1;
+  });
+  return { before, after };
+}
 
 /**
  * Soft studio reflections. Without this, a smooth matte sphere reads as flat
