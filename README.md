@@ -69,8 +69,8 @@ and a screen reader alone.
   barn.
 - **Ella** — gray tabby and skittish. Walk, never run.
 - **Frank** — Persian. Exactly three pets, on the porch bench.
-- **The flock** — eight hens (Henrietta the black-and-white, Nugget and Maple
-  the golden, Biscuit, Pip and Dumpling the black, Cheddar and Waffles the
+- **The flock** — eight hens (Cookies the black-and-white, Dixie and Althea
+  the golden, Gemma, Old Girl and Julie the black, Lavender and Judy Lee the
   lavender brown) plus **Rambo**, the red-and-black rooster. Herd them all down
   the run into the coop.
 

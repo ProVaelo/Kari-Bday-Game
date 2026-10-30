@@ -858,14 +858,14 @@ export interface HenSpec {
 }
 
 export const HEN_SPECS: Record<string, HenSpec> = {
-  henrietta: { name: "Henrietta", body: 0xf3efe6, saddle: 0x3a3330, tail: 0x2f2a27, hackle: 0x35302c, primary: 0x6f6961, breast: 0xfbf8f1, variant: "black-white", metres: 0.42 },
-  nugget: { name: "Nugget", body: 0xe8c477, saddle: 0xd0a052, tail: 0xbc8e40, hackle: 0xf2d9a2, primary: 0xb08642, breast: 0xf4dfaa, variant: "golden", metres: 0.4 },
-  biscuit: { name: "Biscuit", body: 0x4a423d, saddle: 0x39312d, tail: 0x2c2824, hackle: 0x5b534c, primary: 0x272320, breast: 0x35302b, variant: "black", metres: 0.41 },
-  pip: { name: "Pip", body: 0x413a36, saddle: 0x332c28, tail: 0x282422, hackle: 0x535048, primary: 0x242120, breast: 0x322d29, variant: "black", metres: 0.37 },
-  dumpling: { name: "Dumpling", body: 0x3d3632, saddle: 0x302a26, tail: 0x262221, hackle: 0x4f4a43, primary: 0x221f1d, breast: 0x2e2925, variant: "black", metres: 0.42 },
-  maple: { name: "Maple", body: 0xeccb83, saddle: 0xd6a95c, tail: 0xc39748, hackle: 0xf6e0b5, primary: 0xba9049, breast: 0xf7e4bd, variant: "golden", metres: 0.4 },
-  cheddar: { name: "Cheddar", body: 0xb49a9e, saddle: 0x9c8186, tail: 0x8b7075, hackle: 0xc9b5b8, primary: 0x866c71, breast: 0xcfbdbf, variant: "lavender", metres: 0.4 },
-  waffles: { name: "Waffles", body: 0xae9498, saddle: 0x967b80, tail: 0x866b70, hackle: 0xc2adb0, primary: 0x81666b, breast: 0xc8b5b7, variant: "lavender", metres: 0.4 },
+  henrietta: { name: "Cookies", body: 0xf3efe6, saddle: 0x3a3330, tail: 0x2f2a27, hackle: 0x35302c, primary: 0x6f6961, breast: 0xfbf8f1, variant: "black-white", metres: 0.42 },
+  nugget: { name: "Dixie", body: 0xe8c477, saddle: 0xd0a052, tail: 0xbc8e40, hackle: 0xf2d9a2, primary: 0xb08642, breast: 0xf4dfaa, variant: "golden", metres: 0.4 },
+  biscuit: { name: "Gemma", body: 0x4a423d, saddle: 0x39312d, tail: 0x2c2824, hackle: 0x5b534c, primary: 0x272320, breast: 0x35302b, variant: "black", metres: 0.41 },
+  pip: { name: "Old Girl", body: 0x413a36, saddle: 0x332c28, tail: 0x282422, hackle: 0x535048, primary: 0x242120, breast: 0x322d29, variant: "black", metres: 0.37 },
+  dumpling: { name: "Julie", body: 0x3d3632, saddle: 0x302a26, tail: 0x262221, hackle: 0x4f4a43, primary: 0x221f1d, breast: 0x2e2925, variant: "black", metres: 0.42 },
+  maple: { name: "Althea", body: 0xeccb83, saddle: 0xd6a95c, tail: 0xc39748, hackle: 0xf6e0b5, primary: 0xba9049, breast: 0xf7e4bd, variant: "golden", metres: 0.4 },
+  cheddar: { name: "Lavender", body: 0xb49a9e, saddle: 0x9c8186, tail: 0x8b7075, hackle: 0xc9b5b8, primary: 0x866c71, breast: 0xcfbdbf, variant: "lavender", metres: 0.4 },
+  waffles: { name: "Judy Lee", body: 0xae9498, saddle: 0x967b80, tail: 0x866b70, hackle: 0xc2adb0, primary: 0x81666b, breast: 0xc8b5b7, variant: "lavender", metres: 0.4 },
   rambo: { name: "Rambo", body: 0x8c3f2f, saddle: 0x76342a, tail: 0x24282a, hackle: 0xd58a3f, primary: 0x1f2325, breast: 0x9c4a35, variant: "rooster", metres: 0.5 },
 };
 

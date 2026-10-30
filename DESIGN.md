@@ -91,9 +91,9 @@ spotlight on the household.
 
 ### The flock roster
 
-Eight hens and one rooster. Henrietta (black and white, ringleader), Nugget
-(golden, loud), Biscuit, Pip and Dumpling (all black), Maple (golden), Cheddar
-and Waffles (both lavender brown), and **Rambo** — the rooster, red hackle over
+Eight hens and one rooster. Cookies (black and white, ringleader), Dixie
+(golden, loud), Gemma, Old Girl and Julie (all black), Althea (golden), Lavender
+and Judy Lee (both lavender brown), and **Rambo** — the rooster, red hackle over
 oil-black plumage, sickle tail, and a crow you can hear from the porch. They
 are drawn with distinct plumages and a shared flocking brain; the rooster runs
 the same herding logic at a slightly larger scale.
@@ -248,7 +248,7 @@ wander, and never more than a few hundred units from the yard.
   discovery card that flips in while the world freezes for 60 ms and the camera
   gives a 1.6% punch that eases straight back. One card at a time, so nine hens
   going home in a row never queue up a slideshow.
-- Every hen: cluck, feathers, dust, "Nugget is home!" and a milestone toast.
+- Every hen: cluck, feathers, dust, "Dixie is home!" and a milestone toast.
 - Max 3 concurrent systems (movement, hint toast, compass); no modal spam.
 - The finale answers every gesture: the breath ring fills while the finger
   holds, the numeral pops once per candle, each candle smokes where it stood,

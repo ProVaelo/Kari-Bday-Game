@@ -190,7 +190,7 @@ const HEN_DATA: Array<{ key: string; breed: string; line: string }> = [
   { key: "dumpling", breed: "black", line: "Round, black, and completely unbothered." },
   { key: "maple", breed: "golden", line: "Prefers the sunny corner of the yard, always." },
   { key: "cheddar", breed: "lavender brown", line: "Lavender-brown, and quietly sure of it." },
-  { key: "waffles", breed: "lavender brown", line: "Never works more than a wing's length from Cheddar." },
+  { key: "waffles", breed: "lavender brown", line: "Never works more than a wing's length from Lavender." },
   { key: "rambo", breed: "rooster", line: "Rambo opened no gates and regrets nothing." },
 ];
 
