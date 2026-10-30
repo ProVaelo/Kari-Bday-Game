@@ -8,7 +8,7 @@
  * clean at any zoom, the way a modern life-sim character does.
  */
 import * as THREE from "three";
-import { C, cap, cone, cyl, fur, joint, limb, profile, put, rbox, sph, std, tint, tor } from "./art";
+import { C, batchRigid, cap, cone, cyl, fur, joint, limb, profile, put, rbox, sph, std, tint, tor } from "./art";
 
 export interface Motion {
   /** 0..1 of top walking speed. */
@@ -23,6 +23,7 @@ export interface Motion {
 export type Species = "human" | "cat" | "hen" | "dog";
 
 export interface Figure {
+  /** The joint hierarchy: carry the movement and yaw on this. */
   root: THREE.Group;
   name: string;
   species: Species;
@@ -31,6 +32,12 @@ export interface Figure {
   setFound(on: boolean): void;
   /** Height in metres, so the camera and labels can be placed sensibly. */
   metres: number;
+  /**
+   * Adds the figure to the scene. Body parts are batched into skinned meshes,
+   * which have to sit beside the rig rather than under it, so this is the only
+   * correct way to place a figure.
+   */
+  attach(parent: THREE.Object3D): void;
 }
 
 function fitHeight(root: THREE.Group, metres: number): number {
@@ -359,6 +366,7 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
     eye(head, 0.042, 0.004, 0.086, spec.eyes ?? 0x5b7a52, skin, 1.02),
     eye(head, -0.042, 0.004, 0.086, spec.eyes ?? 0x5b7a52, skin, 1.02),
   ];
+  for (const e of eyes) e.userData.dynamic = true; // they blink, so they stay unbatched
   // brows sit below the hairline and proud of the fringe, a good deal darker
   // than the hair, so a blonde still reads as having brows
   const browMat = std(tint(spec.hair, -0.32).getHex(), { rough: 0.92 });
@@ -488,11 +496,17 @@ export function makeHuman(specIn: Partial<HumanSpec> & { name: string; metres: n
 
   const metres = fitHeight(root, spec.metres);
 
+  const skinned = batchRigid(root);
+
   return {
     root,
     name: spec.name,
     species: "human",
     metres,
+    attach(parent: THREE.Object3D) {
+      parent.add(root);
+      for (const m of skinned) parent.add(m);
+    },
     setFound() {
       /* people are never "found" */
     },
@@ -764,17 +778,24 @@ export function makeCat(spec: CatSpec): Figure {
   collar.position.set(0, 0.075, 0.16);
   collar.rotation.x = -0.55;
   collar.visible = false;
+  collar.userData.dynamic = true; // shown and hidden, never batched
   body.add(collar);
 
   let gait = Math.random() * 6;
   let sitNow = 0;
   const metres = fitHeight(root, spec.metres);
 
+  const skinned = batchRigid(root);
+
   return {
     root,
     name: spec.name,
     species: "cat",
     metres,
+    attach(parent: THREE.Object3D) {
+      parent.add(root);
+      for (const m of skinned) parent.add(m);
+    },
     setFound(on: boolean) {
       collar.visible = on;
     },
@@ -1208,6 +1229,7 @@ export function makeHen(spec: HenSpec): Figure {
   collar.add(band);
   collar.position.set(0, 0.05, 0);
   collar.visible = false;
+  collar.userData.dynamic = true; // shown and hidden, never batched
   neck.add(collar);
 
   let gait = Math.random() * 5;
@@ -1215,11 +1237,17 @@ export function makeHen(spec: HenSpec): Figure {
   const metres = fitHeight(root, spec.metres);
   const restY = body.position.y;
 
+  const skinned = batchRigid(root);
+
   return {
     root,
     name: spec.name,
     species: "hen",
     metres,
+    attach(parent: THREE.Object3D) {
+      parent.add(root);
+      for (const m of skinned) parent.add(m);
+    },
     setFound(on: boolean) {
       collar.visible = on;
     },
@@ -1470,11 +1498,17 @@ export function makeDog(spec: DogSpec): Figure {
   let gait = 0;
   const metres = fitHeight(root, spec.metres);
 
+  const skinned = batchRigid(root);
+
   return {
     root,
     name: spec.name,
     species: "dog",
     metres,
+    attach(parent: THREE.Object3D) {
+      parent.add(root);
+      for (const m of skinned) parent.add(m);
+    },
     setFound() {
       /* Belma is always on your side */
     },

@@ -298,7 +298,9 @@ export class Game3d {
     this.kari = makeKari();
     this.eric = makeEric();
     this.belma = { fig: makeDog(BELMA), pos: new THREE.Vector3(), yaw: 0, mode: "follow", timer: 0, move: 0 };
-    this.scene.add(this.kari.root, this.eric.root, this.belma.fig.root);
+    this.kari.attach(this.scene);
+    this.eric.attach(this.scene);
+    this.belma.fig.attach(this.scene);
 
     for (const d of CAT_DATA) {
       const fig = makeCat(CAT_SPECS[d.key]);
@@ -325,7 +327,7 @@ export class Game3d {
         found: false,
         hop: 0,
       };
-      this.scene.add(fig.root);
+      fig.attach(this.scene);
       this.cats.push(cat);
     }
 
@@ -358,7 +360,7 @@ export class Game3d {
         found: false,
         panic: 0,
       };
-      this.scene.add(fig.root);
+      fig.attach(this.scene);
       this.hens.push(hen);
     }
 

@@ -222,6 +222,126 @@ export function mergeStatic(root: THREE.Object3D): { before: number; after: numb
 }
 
 /**
+ * Bakes a finished figure into rigid-skinned meshes: every part is weighted
+ * 100% to the joint it hangs from, and all the parts sharing a material across
+ * the whole figure collapse into one SkinnedMesh.
+ *
+ * A figure is built as forty-odd little meshes, one per eye, ear, button and
+ * cheek, each a draw call and another in the shadow pass. Because the rig is
+ * rigid — no bending skins, just joints that rotate — the same geometry can be
+ * stitched into a handful of meshes with a single bone index per vertex, and
+ * the animation is bit-for-bit what it was.
+ *
+ * The returned meshes must be added to the scene as siblings of `root`, not
+ * children: skinning works from each bone's world matrix, and a mesh that moves
+ * with the same parent as the bones would be transformed twice.
+ *
+ * Meshes flagged `userData.dynamic` are left alone — blinking eyes and ribbon
+ * collars are animated on the mesh itself, not through a joint.
+ */
+export function batchRigid(root: THREE.Object3D): THREE.SkinnedMesh[] {
+  root.updateMatrixWorld(true);
+
+  const bones: THREE.Object3D[] = [];
+  const boneIndex = new Map<THREE.Object3D, number>();
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) return;
+    boneIndex.set(o, bones.length);
+    bones.push(o);
+  });
+
+  const buckets = new Map<
+    string,
+    { mat: THREE.Material; geos: THREE.BufferGeometry[]; cast: boolean; receive: boolean }
+  >();
+  const baked: THREE.Mesh[] = [];
+  const isDynamic = (o: THREE.Object3D) => {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) {
+      if (p.userData && p.userData.dynamic) return true;
+    }
+    return false;
+  };
+
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    if (isDynamic(m)) return;
+    const mat = m.material as THREE.Material;
+    if (mat.transparent) return;
+
+    let bone = m.parent;
+    while (bone && !boneIndex.has(bone)) bone = bone.parent;
+    if (!bone) return;
+    const index = boneIndex.get(bone)!;
+
+    const geo = m.geometry.clone();
+    if (!geo.getAttribute("normal")) geo.computeVertexNormals();
+    const pos = geo.getAttribute("position");
+    if (!geo.getAttribute("uv") && pos) {
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2));
+    }
+    for (const name of Object.keys(geo.attributes)) {
+      if (name !== "position" && name !== "normal" && name !== "uv") geo.deleteAttribute(name);
+    }
+    // bind pose: figures are built at the origin, so world space is local space
+    geo.applyMatrix4(m.matrixWorld);
+
+    const count = geo.getAttribute("position").count;
+    const si = new THREE.Uint16BufferAttribute(new Uint16Array(count * 4), 4);
+    const sw = new THREE.Float32BufferAttribute(new Float32Array(count * 4), 4);
+    for (let i = 0; i < count; i++) {
+      si.setX(i, index);
+      sw.setX(i, 1);
+    }
+    geo.setAttribute("skinIndex", si);
+    geo.setAttribute("skinWeight", sw);
+
+    const key = `${mat.uuid}|${m.castShadow ? 1 : 0}|${m.receiveShadow ? 1 : 0}`;
+    let bucket = buckets.get(key);
+    if (!bucket) {
+      bucket = { mat, geos: [], cast: m.castShadow, receive: m.receiveShadow };
+      buckets.set(key, bucket);
+    }
+    bucket.geos.push(geo);
+    baked.push(m);
+  });
+
+  if (buckets.size === 0) return [];
+
+  // the rig's joints are plain groups, not Bone instances: Skeleton only ever
+  // reads their world matrices, so the cast is safe
+  const skeleton = new THREE.Skeleton(bones as THREE.Bone[]);
+  const bind = new THREE.Matrix4(); // identity: vertices are already in world space
+  const skinned: THREE.SkinnedMesh[] = [];
+
+  for (const bucket of buckets.values()) {
+    let geos = bucket.geos;
+    if (geos.length > 1 && geos.some((g) => !g.index) && geos.some((g) => g.index)) {
+      geos = geos.map((g) => {
+        if (!g.index) return g;
+        const flat = g.toNonIndexed();
+        g.dispose();
+        return flat;
+      });
+    }
+    const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+    if (geos.length > 1) for (const g of geos) g.dispose();
+    if (!merged) continue;
+
+    const mesh = new THREE.SkinnedMesh(merged, bucket.mat);
+    mesh.castShadow = bucket.cast;
+    mesh.receiveShadow = bucket.receive;
+    mesh.bind(skeleton, bind);
+    skinned.push(mesh);
+  }
+
+  // the figure's own meshes are now inside the skinned batches
+  for (const m of baked) m.removeFromParent();
+
+  return skinned;
+}
+
+/**
  * Soft studio reflections. Without this, a smooth matte sphere reads as flat
  * cardboard; with it, every curve picks up a gentle gradient exactly like the
  * clay characters in a modern life sim.
