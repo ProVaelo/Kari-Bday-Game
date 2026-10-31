@@ -462,6 +462,16 @@ async function boot() {
     };
     if (document.readyState === "complete") install();
     else window.addEventListener("load", install, { once: true });
+
+    // A freshly published worker claims the page mid-launch. Reload once while
+    // the title card is still up so this launch runs the build it just fetched,
+    // instead of showing the previous one until the next launch.
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (reloading || game.phase !== "title") return;
+      reloading = true;
+      location.reload();
+    });
   }
 
   if (import.meta.env.DEV) {
