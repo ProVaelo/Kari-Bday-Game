@@ -120,7 +120,10 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(() => caches.match("/index.html"));
+        // A missing asset is a missing asset. Handing back the shell made the
+        // browser read HTML as a script (a MIME error) instead of a load that
+        // simply failed, so the page gets a network error it can cope with.
+        .catch(() => Response.error());
     }),
   );
 });
