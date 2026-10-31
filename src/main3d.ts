@@ -465,10 +465,13 @@ async function boot() {
 
     // A freshly published worker claims the page mid-launch. Reload once while
     // the title card is still up so this launch runs the build it just fetched,
-    // instead of showing the previous one until the next launch.
+    // instead of showing the previous one until the next launch. Only a handoff
+    // from an existing worker counts: the first claim after a first install
+    // fires this event too, and that page already runs the build it fetched.
+    const hadController = Boolean(navigator.serviceWorker.controller);
     let reloading = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
-      if (reloading || game.phase !== "title") return;
+      if (reloading || !hadController || game.phase !== "title") return;
       reloading = true;
       location.reload();
     });
