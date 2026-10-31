@@ -1,6 +1,11 @@
 /* Offline support for the installed Android app. */
 const CACHE = "forty-one-candles-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+// How long a launch waits for the network before the cached shell takes over.
+// The shell is about 2 kB, so on any working connection it beats this easily;
+// on a stalled mobile connection the app starts instead of hanging on a blank
+// screen. The slow response still lands in the cache when it arrives.
+const PAGE_TIMEOUT = 2500;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -21,6 +26,28 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+async function networkFirstPage(req) {
+  const cache = await caches.open(CACHE);
+  const network = fetch(req).then((res) => {
+    if (res && res.ok) cache.put("/index.html", res.clone());
+    return res;
+  });
+  // Handled here so a failure that arrives after the timeout is not unhandled.
+  const settled = network.catch(() => null);
+
+  const cached = (await cache.match("/index.html")) ?? (await cache.match("/"));
+  if (!cached) return network;
+
+  const fresh = await new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), PAGE_TIMEOUT);
+    settled.then((res) => {
+      clearTimeout(timer);
+      resolve(res);
+    });
+  });
+  return fresh ?? cached;
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
@@ -30,17 +57,7 @@ self.addEventListener("fetch", (event) => {
   // first launch loaded the old HTML, which pointed at the old bundle. Only a
   // failed request falls back to the cache, so the app still works offline.
   if (req.mode === "navigate" || req.destination === "document") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put("/index.html", copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit ?? caches.match("/index.html"))),
-    );
+    event.respondWith(networkFirstPage(req));
     return;
   }
 
