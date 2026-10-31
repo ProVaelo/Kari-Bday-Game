@@ -263,6 +263,8 @@ export class Game3d {
   private extinguished = 0;
   private finaleStage: "walk" | "talk" | "blow" | "done" = "walk";
   private finalTarget = new THREE.Vector3();
+  private finalPath: THREE.Vector3[] = [];
+  private finalPathIndex = 0;
 
   private wish: string | null = null;
   private confetti: THREE.Points | null = null;
@@ -394,6 +396,9 @@ export class Game3d {
   reset() {
     this.phase = "title";
     this.paused = false;
+    this.keys.clear();
+    this.drag = null;
+    this.hud.cancelStick();
     this.albumOpen = false;
     this.minutes = 17 * 60 + 12;
     this.late = false;
@@ -405,6 +410,8 @@ export class Game3d {
     this.blowing = false;
     this.extinguished = 0;
     this.finaleStage = "walk";
+    this.finalPath = [];
+    this.finalPathIndex = 0;
     this.queue = [];
     this.line = null;
     this.toast = null;
@@ -447,6 +454,7 @@ export class Game3d {
     this.player.pos.set(spawn.x, 0, spawn.z);
     this.player.yaw = Math.PI;
     this.player.speed = 0;
+    this.player.step = 0;
     this.kari.root.position.copy(this.player.pos);
     this.kari.root.rotation.set(0, this.player.yaw, 0);
 
@@ -482,6 +490,7 @@ export class Game3d {
     this.audio.setStems({ melody: true });
     this.say("Narrator", "November 2nd. Eric has dinner planned for six, and every animal on the place has other ideas.");
     this.say("Kari", "Seven cats. Nine chickens. One gate left open. Of course.");
+    this.say("Eric", "Belma nosed the coop gate open. She means well — I think.");
     this.say("Eric", "Cake's on the porch. Bring everyone back before six and we'll light the candles.");
   }
 
@@ -493,6 +502,7 @@ export class Game3d {
   /* ------------------------------------------------------------------ input */
 
   keyDown(code: string) {
+    if (this.paused) return;
     this.keys.add(code);
     if (code === "Space" || code === "KeyE" || code === "Enter") this.pressDo();
     if (code === "KeyC" || code === "KeyQ") this.pressCall();
@@ -504,6 +514,7 @@ export class Game3d {
   }
 
   pointerDown(x: number, y: number, id: number) {
+    if (this.paused) return;
     const hit = this.hud.hitTest(x, y);
     if (hit === "do") {
       this.pressDo();
@@ -547,6 +558,7 @@ export class Game3d {
   private drag: { id: number; x: number } | null = null;
 
   pressDo() {
+    if (this.paused) return;
     if (this.phase === "finale") {
       if (this.finaleStage !== "blow" || this.blowing) return;
       this.holding = true;
@@ -643,8 +655,18 @@ export class Game3d {
   setPaused(on: boolean) {
     if (this.paused === on) return;
     this.paused = on;
-    if (on) this.audio.pause();
-    else this.audio.resume();
+    if (on) {
+      this.audio.pause();
+      this.keys.clear();
+      this.drag = null;
+      this.hud.cancelStick();
+      // A partially charged breath is cancelled by pausing; it must not blow
+      // when the game resumes or when the pointer is released by the OS.
+      this.holding = false;
+      this.breath = 0;
+    } else {
+      this.audio.resume();
+    }
   }
 
   openAlbum() {
@@ -684,7 +706,7 @@ export class Game3d {
   /** What the big button would do right now, for the accessible twin. */
   get doLabel(): string | null {
     if (this.phase === "finale") {
-      if (this.finaleStage !== "blow") return null;
+      if (this.paused || this.finaleStage !== "blow") return null;
       return this.holding ? "Breathe in" : "Blow the candles";
     }
     if (this.phase !== "play" || this.paused || this.albumOpen) return null;
@@ -724,6 +746,7 @@ export class Game3d {
   /* ----------------------------------------------------------------- update */
 
   update(dtRaw: number) {
+    if (this.paused && (this.phase === "play" || this.phase === "finale")) return;
     const dt = Math.min(dtRaw, 0.05);
     this.fade = Math.max(0, this.fade - dt * 1.6);
     this.interactCool = Math.max(0, this.interactCool - dt);
@@ -738,7 +761,7 @@ export class Game3d {
       this.updateHens(dt);
       this.updateBelma(dt);
       this.detectInteract();
-    } else if (this.phase === "finale") {
+    } else if (this.phase === "finale" && !this.paused) {
       this.updateFinale(dt);
     } else if (this.phase === "title") {
       this.titleT += dt;
@@ -747,7 +770,7 @@ export class Game3d {
       this.idleCast(dt);
     }
 
-    this.updateDialogue(dt);
+    if (!this.paused) this.updateDialogue(dt);
     if (this.toast) {
       this.toast.age += dt;
       if (this.toast.age > 4.6) this.toast = null;
@@ -844,6 +867,78 @@ export class Game3d {
     if (!test(x + dx, z)) return { x: x + dx, z };
     if (!test(x, z + dz)) return { x, z: z + dz };
     return { x, z };
+  }
+
+  /** A coarse eight-way breadth-first route; only built once at finale start. */
+  private pathTo(start: THREE.Vector3, goal: THREE.Vector3): THREE.Vector3[] {
+    const step = 0.5;
+    const bounds = this.world.bounds;
+    const minX = bounds.minX + 1;
+    const minZ = bounds.minZ + 1;
+    const cols = Math.floor((bounds.maxX - bounds.minX - 2) / step) + 1;
+    const rows = Math.floor((bounds.maxZ - bounds.minZ - 2) / step) + 1;
+    const count = cols * rows;
+    const id = (x: number, z: number) => z * cols + x;
+    const xy = (cell: number) => [cell % cols, Math.floor(cell / cols)] as const;
+    const world = (x: number, z: number) => ({ x: minX + x * step, z: minZ + z * step });
+    const blocked = (x: number, z: number) => {
+      const p = world(x, z);
+      for (const o of this.world.obstacles) {
+        if (o.kind === "rect") {
+          if (Math.abs(p.x - o.x) < (o.w ?? 0) / 2 + BODY_R && Math.abs(p.z - o.z) < (o.d ?? 0) / 2 + BODY_R) return true;
+        } else if (Math.hypot(p.x - o.x, p.z - o.z) < (o.r ?? 0) + BODY_R) {
+          return true;
+        }
+      }
+      return false;
+    };
+
+    const cellOf = (p: THREE.Vector3) => [
+      Math.max(0, Math.min(cols - 1, Math.round((p.x - minX) / step))),
+      Math.max(0, Math.min(rows - 1, Math.round((p.z - minZ) / step))),
+    ] as const;
+    const [sx, sz] = cellOf(start);
+    const [gx, gz] = cellOf(goal);
+    const startId = id(sx, sz);
+    const goalId = id(gx, gz);
+    const previous = new Int32Array(count);
+    previous.fill(-2);
+    previous[startId] = -1;
+    const queue = new Int32Array(count);
+    let head = 0;
+    let tail = 0;
+    queue[tail++] = startId;
+    const dirs = [
+      [1, 0], [-1, 0], [0, 1], [0, -1],
+      [1, 1], [1, -1], [-1, 1], [-1, -1],
+    ] as const;
+
+    while (head < tail && previous[goalId] === -2) {
+      const current = queue[head++];
+      const [x, z] = xy(current);
+      for (const [dx, dz] of dirs) {
+        const nx = x + dx;
+        const nz = z + dz;
+        if (nx < 0 || nx >= cols || nz < 0 || nz >= rows || blocked(nx, nz)) continue;
+        if (dx && dz && (blocked(x + dx, z) || blocked(x, z + dz))) continue;
+        const next = id(nx, nz);
+        if (previous[next] !== -2) continue;
+        previous[next] = current;
+        queue[tail++] = next;
+      }
+    }
+
+    if (previous[goalId] === -2) return [goal.clone()];
+    const reversed: number[] = [];
+    for (let cell = goalId; cell !== startId; cell = previous[cell]) reversed.push(cell);
+    reversed.reverse();
+    const path = reversed.map((cell) => {
+      const [x, z] = xy(cell);
+      const p = world(x, z);
+      return new THREE.Vector3(p.x, this.world.groundAt(p.x, p.z), p.z);
+    });
+    path.push(goal.clone());
+    return path;
   }
 
   private turnToward(from: number, to: number, max: number) {
@@ -967,8 +1062,14 @@ export class Game3d {
         h.panic = Math.max(0, h.panic - dt);
         h.timer -= dt;
         if (!h.target && h.timer <= 0) {
-          const a = Math.random() * Math.PI * 2;
+          const pen = this.world.pen;
           const r = 0.8 + Math.random() * 2.4;
+          // Shuffle around home, biased away from the run. A loose hen should
+          // never drift into the pen on her own, or the herding puzzle would
+          // finish itself while the player is off finding cats.
+          const away = Math.atan2(h.home.z - pen.z, h.home.x - pen.x);
+          const nearRun = Math.hypot(h.home.x - pen.x, h.home.z - pen.z) < pen.r + 4;
+          const a = nearRun ? away + (Math.random() - 0.5) * 1.7 : Math.random() * Math.PI * 2;
           h.target = new THREE.Vector3(h.home.x + Math.cos(a) * r, 0, h.home.z + Math.sin(a) * r);
           h.timer = 2 + Math.random() * 3.5;
         }
@@ -990,10 +1091,22 @@ export class Game3d {
         else {
           speed = h.found ? 0.38 : h.panic > 0 ? 2.0 : 1.6;
           const step = Math.min(d, speed * dt);
-          h.pos.x += (dx / d) * step;
-          h.pos.z += (dz / d) * step;
-          h.yaw = this.turnToward(h.yaw, Math.atan2(dx, dz), dt * 8);
-          moving = true;
+          const nx = h.pos.x + (dx / d) * step;
+          const nz = h.pos.z + (dz / d) * step;
+          // The run fence holds: a loose hen only crosses into the pen when
+          // something is actually sending her there (the dog's drive or a
+          // deliberate shoo), never while she is just pecking about.
+          const pen = this.world.pen;
+          const at = (x: number, z: number) => Math.hypot(x - pen.x, z - pen.z) < pen.r - 0.4;
+          if (!h.found && at(nx, nz) && !at(dx + h.pos.x, dz + h.pos.z)) {
+            h.target = null;
+            h.timer = 0.8 + Math.random() * 1.6;
+          } else {
+            h.pos.x = nx;
+            h.pos.z = nz;
+            h.yaw = this.turnToward(h.yaw, Math.atan2(dx, dz), dt * 8);
+            moving = true;
+          }
         }
       }
       h.move += (Math.min(1, speed / 2) - h.move) * Math.min(1, dt * 8);
@@ -1199,7 +1312,6 @@ export class Game3d {
     if (h.found) return;
     h.found = true;
     h.fig.setFound(true);
-    h.home.set(this.world.pen.x, 0, this.world.pen.z);
     this.foundHens += 1;
     this.audio.cooped();
     this.audio.motif(MOTIF[h.key] ?? 0, h.key === "rambo");
@@ -1230,6 +1342,8 @@ export class Game3d {
     this.audio.setStems({ counter: true, drone: true });
     this.audio.fanfare();
     this.finalTarget.set(this.world.spots.finaleKari.x, this.world.spots.finaleKari.y, this.world.spots.finaleKari.z);
+    this.finalPath = this.pathTo(this.player.pos, this.finalTarget);
+    this.finalPathIndex = 0;
     this.carry = null;
     this.say("Eric", "Everyone's in. That's a birthday.");
     this.say("Kari", "Forty-one candles. You counted twice, didn't you.");
@@ -1239,15 +1353,20 @@ export class Game3d {
   private updateFinale(dt: number) {
     const p = this.player.pos;
     if (this.finaleStage === "walk") {
-      const dx = this.finalTarget.x - p.x;
-      const dz = this.finalTarget.z - p.z;
+      const target = this.finalPath[this.finalPathIndex] ?? this.finalTarget;
+      const dx = target.x - p.x;
+      const dz = target.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.18) {
         const step = Math.min(d, 2.6 * dt);
         p.x += (dx / d) * step;
         p.z += (dz / d) * step;
+        p.y += (this.world.groundAt(p.x, p.z) - p.y) * Math.min(1, dt * 12);
         this.player.yaw = this.turnToward(this.player.yaw, Math.atan2(dx, dz), dt * 8);
         this.player.speed = 2.6;
+      } else if (this.finalPathIndex < this.finalPath.length) {
+        this.finalPathIndex++;
+        if (this.finalPathIndex >= this.finalPath.length) this.finaleStage = "talk";
       } else {
         this.player.speed = 0;
         p.y += (this.finalTarget.y - p.y) * Math.min(1, dt * 8);
@@ -1412,11 +1531,85 @@ export class Game3d {
         desired.lerp(target, 0.5);
         desired.y += 0.45;
       }
-      this.camPos.lerp(desired, damp);
+      const safePosition = this.keepCameraOutsideObstacles(target, desired);
+      this.camPos.lerp(safePosition, damp);
+      // Smooth follow can otherwise sweep the camera through a wall while it
+      // turns, even when the destination itself is clear.
+      this.camPos.copy(this.keepCameraOutsideObstacles(target, this.camPos));
       this.camLook.lerp(target, damp);
     }
     this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
+  }
+
+  /**
+   * Pull the follow camera in before its horizontal path crosses a building or
+   * trunk. The play-space obstacles are 2D footprints; at the follow-camera
+   * height those footprints also cover the farmhouse walls and tree canopies.
+   */
+  private keepCameraOutsideObstacles(target: THREE.Vector3, desired: THREE.Vector3): THREE.Vector3 {
+    const dx = desired.x - target.x;
+    const dz = desired.z - target.z;
+    const length = Math.hypot(dx, dz);
+    if (length < 1e-4) return desired;
+
+    const radius = 0.18;
+    let firstHit = 1;
+    for (const obstacle of this.world.obstacles) {
+      let entry = Infinity;
+      if (obstacle.kind === "rect") {
+        const minX = obstacle.x - (obstacle.w ?? 0) / 2 - radius;
+        const maxX = obstacle.x + (obstacle.w ?? 0) / 2 + radius;
+        const minZ = obstacle.z - (obstacle.d ?? 0) / 2 - radius;
+        const maxZ = obstacle.z + (obstacle.d ?? 0) / 2 + radius;
+        let near = 0;
+        let far = 1;
+        for (const [origin, direction, min, max] of [
+          [target.x, dx, minX, maxX],
+          [target.z, dz, minZ, maxZ],
+        ]) {
+          if (Math.abs(direction) < 1e-8) {
+            if (origin < min || origin > max) {
+              near = Infinity;
+              break;
+            }
+            continue;
+          }
+          let a = (min - origin) / direction;
+          let b = (max - origin) / direction;
+          if (a > b) [a, b] = [b, a];
+          near = Math.max(near, a);
+          far = Math.min(far, b);
+          if (near > far) {
+            near = Infinity;
+            break;
+          }
+        }
+        if (far >= 0 && near <= 1) entry = Math.max(0, near);
+      } else {
+        // The pond's bank is low enough to see over; its movement collider is
+        // not a camera obstruction.
+        if ((obstacle.r ?? 0) > 4) continue;
+        const ox = target.x - obstacle.x;
+        const oz = target.z - obstacle.z;
+        const r = (obstacle.r ?? 0) + radius;
+        const a = dx * dx + dz * dz;
+        const b = 2 * (ox * dx + oz * dz);
+        const c = ox * ox + oz * oz - r * r;
+        const discriminant = b * b - 4 * a * c;
+        if (discriminant >= 0) {
+          const root = Math.sqrt(discriminant);
+          const near = (-b - root) / (2 * a);
+          const far = (-b + root) / (2 * a);
+          if (far >= 0 && near <= 1) entry = Math.max(0, near);
+        }
+      }
+      if (entry < firstHit) firstHit = entry;
+    }
+
+    if (firstHit >= 1) return desired;
+    const safeT = Math.max(0, firstHit - 0.28 / length);
+    return new THREE.Vector3(target.x + dx * safeT, desired.y, target.z + dz * safeT);
   }
 
   /** A fixed camera, for inspection shots and stills. */

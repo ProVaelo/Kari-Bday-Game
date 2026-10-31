@@ -163,6 +163,11 @@ export class Hud {
     this.stick.id = -1;
   }
 
+  cancelStick() {
+    this.stick.active = false;
+    this.stick.id = -1;
+  }
+
   hitTest(x: number, y: number): "do" | "call" | "album" | "pause" | null {
     const d = this.hit.do;
     if (Math.hypot(x - d.x, y - d.y) <= d.r + 14) return "do";

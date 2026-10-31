@@ -23,7 +23,7 @@ Also plays on desktop with keyboard.
 
 ## 1. Story
 
-### Prologue — 4:12 PM
+### Prologue — 5:12 PM
 
 Kari comes out onto the porch. The cake is under a silver dome, bunting is up,
 and Eric is pretending everything is under control. It is not:
@@ -170,7 +170,7 @@ one), and settle dead level when reduced motion is on.
 | **Paddock & coop** | henhouse, ramp, feeder, nest boxes, open gate | the nine-hen herding puzzle |
 | **Pond** | 500px pond, lily pads, reeds, rocks, frog, willow shade | Pree Pree's hiding place |
 
-**Time of day** is a soft clock: 4:12 PM at the start, climbing about a game
+**Time of day** is a soft clock: 5:12 PM at the start, climbing about a game
 minute every 3.4 seconds. Warm afternoon light slowly turns to gold and then
 dusk-blue, with window glow and fireflies. It is atmosphere and a gentle nudge,
 never a fail timer.

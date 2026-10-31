@@ -416,7 +416,7 @@ resize();
 window.addEventListener("resize", resize);
 window.addEventListener("orientationchange", () => window.setTimeout(resize, 200));
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && game.phase === "play" && !game.paused) {
+  if (document.hidden && (game.phase === "play" || game.phase === "finale") && !game.paused) {
     game.setPaused(true);
     syncPanels();
   }
