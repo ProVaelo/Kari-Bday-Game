@@ -416,8 +416,11 @@ A tiny WebAudio synth, no files:
 - **Persistence:** the best round time, the wish she made, the three faders and
   the two preferences (`foc_best`, `foc_wish`, `foc_music`, `foc_sfx`, `foc_amb`,
   `foc_motion`, `foc_haptics`).
-- **PWA:** manifest, maskable icons, service worker with stale-while-revalidate
-  runtime caching; fullscreen, no zoom, no scroll, haptics where supported.
+- **PWA:** manifest, maskable icons, service worker that asks the network first
+  for the page and serves the cache only when that fails, with cache-first
+  content-hashed assets — a new publish lands on the next launch and the
+  installed app still opens offline; fullscreen, no zoom, no scroll, haptics
+  where supported.
 - **Build:** Vite + TypeScript strict; `npm run build`.
 
 ---

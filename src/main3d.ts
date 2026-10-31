@@ -453,11 +453,15 @@ async function boot() {
   syncPanels();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
-    window.addEventListener("load", () => {
+    // boot() waits on fonts, so the page may already be loaded by now; a load
+    // listener added at that point never fires and the app stays unregistered.
+    const install = () => {
       navigator.serviceWorker.register("/sw.js").catch(() => {
         /* offline install is a bonus */
       });
-    });
+    };
+    if (document.readyState === "complete") install();
+    else window.addEventListener("load", install, { once: true });
   }
 
   if (import.meta.env.DEV) {

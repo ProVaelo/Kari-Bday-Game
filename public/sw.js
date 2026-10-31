@@ -1,5 +1,5 @@
 /* Offline support for the installed Android app. */
-const CACHE = "forty-one-candles-v2";
+const CACHE = "forty-one-candles-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -24,10 +24,31 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+
+  // The page itself asks the network first. Serving the shell from the cache
+  // meant a published build only reached the app on its second launch — the
+  // first launch loaded the old HTML, which pointed at the old bundle. Only a
+  // failed request falls back to the cache, so the app still works offline.
+  if (req.mode === "navigate" || req.destination === "document") {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put("/index.html", copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req).then((hit) => hit ?? caches.match("/index.html"))),
+    );
+    return;
+  }
+
+  // Everything else is content-hashed or an icon, so the cached copy is the
+  // right copy; it is refreshed in the background for the next visit.
   event.respondWith(
     caches.match(req).then((hit) => {
       if (hit) {
-        // refresh in the background for the next visit
         fetch(req)
           .then((res) => {
             if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
