@@ -11,8 +11,10 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
+      // A failed precache fails the install on purpose: activating with an empty
+      // cache would leave the device with no offline copy at all, and the next
+      // launch retries the install instead of living with it.
       .then((cache) => cache.addAll(SHELL))
-      .catch(() => undefined)
       .then(() => self.skipWaiting()),
   );
 });
@@ -20,8 +22,16 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .open(CACHE)
+      // Only drop the previous version once this one can serve the app, so a
+      // half-filled cache never takes the working offline copy down with it.
+      .then((cache) => cache.match("/index.html").then((hit) => hit ?? cache.match("/")))
+      .then((shell) => {
+        if (!shell) return undefined;
+        return caches
+          .keys()
+          .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))));
+      })
       .then(() => self.clients.claim()),
   );
 });
