@@ -1,12 +1,13 @@
 /**
  * Drives the shipped service worker through its real lifecycle in Chromium:
  * install, activate, an offline launch, a stalled navigation, a missing asset,
- * and a publish handing the page over to a new worker.
+ * and publishes that hand the page to a new worker — one that installs cleanly
+ * into a cache of its own name, and one that cannot fill its cache at all.
  *
  * Nothing here mocks Cache Storage or fetch. The built app is served from a
  * local HTTPS origin — the worker only registers on https: — and the server in
- * this file does the three unpleasant things a real host can do: hold a
- * response back, drop connections, and change the worker's bytes mid-run.
+ * this file does the unpleasant things a real host does: hold a response back,
+ * drop connections, 404 a file, and change the worker's bytes mid-run.
  *
  *   npm run test:sw
  *
@@ -28,6 +29,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const CACHE = "forty-one-candles-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+// The cache names a publish would ship: one whose precache fails, then one that
+// installs cleanly. A worker that reuses the old name would hide both paths,
+// because a failed addAll writes into the cache the old worker is serving from.
+const BROKEN_CACHE = "forty-one-candles-v4";
+const NEXT_CACHE = "forty-one-candles-v5";
 // Mirrors PAGE_TIMEOUT in public/sw.js: the shell must take over around here.
 const PAGE_TIMEOUT = 2500;
 
@@ -104,6 +110,10 @@ const net = {
   variant: 0,
   // appended to the served shell, standing in for a build published mid-stall.
   htmlVariant: 0,
+  // published workers usually rename the cache they own; null serves sw.js as built.
+  workerCache: null,
+  // paths to answer with 404, so the next worker's precache can fail.
+  broken: new Set(),
   stalls: [],
   hits: [],
 };
@@ -126,7 +136,7 @@ const server = https.createServer(
     const file = path === "/" ? "/index.html" : path;
     const entry = files.get(file);
     const reply = () => {
-      if (!entry) {
+      if (!entry || net.broken.has(file)) {
         hit.status = 404;
         res.writeHead(404, {
           "content-type": "text/plain; charset=utf-8",
@@ -142,6 +152,9 @@ const server = https.createServer(
         body = Buffer.concat([entry, Buffer.from(`\n// publish ${net.variant}\n`)]);
       } else if (file === "/index.html" && net.htmlVariant > 0) {
         body = Buffer.concat([entry, Buffer.from(`<!-- publish ${net.htmlVariant} -->\n`)]);
+      }
+      if (path === "/sw.js" && net.workerCache) {
+        body = Buffer.from(body.toString("utf8").split(CACHE).join(net.workerCache));
       }
       hit.status = 200;
       res.writeHead(200, {
@@ -236,22 +249,47 @@ async function launch() {
   return page;
 }
 
+// A worker that hands over mid-inspection reloads the page underneath it, which
+// kills the evaluate; that is a finding to report, not a reason to stop.
+async function evaluateAt(target, fn, arg, tries = 8) {
+  for (let attempt = 0; attempt < tries; attempt++) {
+    try {
+      return await target.evaluate(fn, arg);
+    } catch (err) {
+      if (!/context was destroyed|navigat/i.test(String(err))) throw err;
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+  }
+  throw new Error("the page kept navigating while it was being inspected");
+}
+
 const cachedShell = () =>
-  page.evaluate(async (name) => {
+  evaluateAt(page, async (name) => {
     const cache = await caches.open(name);
     const hit = (await cache.match("/index.html")) ?? (await cache.match("/"));
     return hit ? await hit.text() : null;
   }, CACHE);
 
-const shellIn = () =>
-  page.evaluate(async (name) => {
+const shellIn = (name = CACHE) =>
+  evaluateAt(page, async (name) => {
     const cache = await caches.open(name);
     const got = [];
     for (const url of ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"]) {
       if (await cache.match(url)) got.push(url);
     }
     return { keys: await caches.keys(), got };
-  }, CACHE);
+  }, name);
+
+/** Polls until `probe` returns something truthy, so a reload mid-wait is fine. */
+async function until(probe, timeout = 60000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const value = await probe().catch(() => null);
+    if (value) return value;
+    await new Promise((ok) => setTimeout(ok, 250));
+  }
+  return null;
+}
 
 try {
   // 1. A first launch installs the worker and does not reload the page.
@@ -407,6 +445,81 @@ try {
     settled.keys.length === 1 && settled.got.length === SHELL.length,
     `${settled.keys.length} cache(s), ${settled.got.length}/${SHELL.length} files`,
   );
+
+  // 10. A publish that renames its cache and cannot fill it. The install must
+  //     fail rather than activate on a half-filled cache of its own, which
+  //     would leave the device with no offline copy at all.
+  const beforeBadInstall = await cachedShell();
+  net.workerCache = BROKEN_CACHE;
+  net.broken.add("/icon-192.png");
+  net.variant += 1;
+  const installAttempt = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    if (!registration) return { found: false, why: "no registration" };
+    const found = new Promise((resolve) =>
+      registration.addEventListener("updatefound", () => resolve(registration.installing), { once: true }),
+    );
+    await registration.update();
+    const worker = await Promise.race([found, new Promise((ok) => setTimeout(() => ok(null), 15000))]);
+    if (!worker) return { found: false, why: "no new worker after update()" };
+    const state = await new Promise((resolve) => {
+      const settle = () => {
+        if (worker.state === "installed" || worker.state === "redundant" || worker.state === "activated") {
+          resolve(worker.state);
+        }
+      };
+      worker.addEventListener("statechange", settle);
+      settle();
+      setTimeout(() => resolve(worker.state), 30000);
+    });
+    return { found: true, state };
+  });
+  check(
+    "a worker that cannot precache does not install",
+    installAttempt.found && installAttempt.state === "redundant",
+    installAttempt.found ? `worker state: ${installAttempt.state}` : installAttempt.why,
+  );
+  const afterBadInstall = await shellIn();
+  const shellIntact = Boolean(beforeBadInstall) && (await cachedShell()) === beforeBadInstall;
+  check(
+    "a failed install leaves the offline copy alone",
+    afterBadInstall.got.length === SHELL.length && shellIntact,
+    `${afterBadInstall.got.length}/${SHELL.length} files in ${CACHE}, shell ${shellIntact ? "unchanged" : "changed"}`,
+  );
+
+  // The device that just swallowed a failed update still goes offline happily.
+  net.down = true;
+  let copyWorks = true;
+  try {
+    await launch();
+  } catch {
+    copyWorks = false;
+  }
+  check("the offline copy still works after a failed install", copyWorks);
+  net.down = false;
+
+  // 11. The publish that works: a renamed cache filling cleanly, then activate
+  //     dropping every other cache once it can serve the shell itself.
+  net.workerCache = NEXT_CACHE;
+  net.broken.clear();
+  net.variant += 1;
+  await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    await registration?.update();
+  });
+  const swapped = await until(async () => {
+    const keys = await page.evaluate(() => caches.keys());
+    return keys.length === 1 && keys[0] === NEXT_CACHE ? keys : null;
+  });
+  const nextShell = swapped ? await shellIn(NEXT_CACHE) : null;
+  check(
+    "a publish with a new cache name replaces the old cache",
+    Boolean(swapped) && nextShell?.got.length === SHELL.length,
+    swapped
+      ? `${swapped[0]} kept, ${nextShell?.got.length ?? 0}/${SHELL.length} files`
+      : `caches are still ${JSON.stringify(await page.evaluate(() => caches.keys()).catch(() => []))}`,
+  );
+
   const errors = [...pages.values()].flatMap((state) => state.errors);
   check("no uncaught page errors", errors.length === 0, errors.join(" | "));
 } catch (err) {
