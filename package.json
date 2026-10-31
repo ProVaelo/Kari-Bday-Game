@@ -10,6 +10,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "typecheck": "tsc --noEmit",
     "icons": "node scripts/gen-icons.mjs",
+    "test:sw": "npm run build && node scripts/sw-lifecycle.mjs",
     "shots": "node scripts/shots3d.mjs"
   },
   "devDependencies": {
