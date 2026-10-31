@@ -4,7 +4,8 @@ const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/icon-192.png", "/i
 // How long a launch waits for the network before the cached shell takes over.
 // The shell is about 2 kB, so on any working connection it beats this easily;
 // on a stalled mobile connection the app starts instead of hanging on a blank
-// screen. The slow response still lands in the cache when it arrives.
+// screen. The slow response is dropped: only a shell the page actually ran is
+// ever cached, so the cache never points at a bundle nobody fetched.
 const PAGE_TIMEOUT = 2500;
 
 self.addEventListener("install", (event) => {
@@ -36,26 +37,54 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-async function networkFirstPage(req) {
+// Keeps the worker alive until the shell is written, so a launch that already
+// got its page cannot have the write cancelled underneath it.
+function remember(event, cache, res) {
+  const write = cache.put("/index.html", res.clone()).catch(() => undefined);
+  try {
+    event.waitUntil(write);
+  } catch {
+    /* the event is already finishing; the write still runs */
+  }
+}
+
+async function networkFirstPage(req, event) {
   const cache = await caches.open(CACHE);
-  const network = fetch(req).then((res) => {
-    if (res && res.ok) cache.put("/index.html", res.clone());
-    return res;
-  });
-  // Handled here so a failure that arrives after the timeout is not unhandled.
-  const settled = network.catch(() => null);
-
   const cached = (await cache.match("/index.html")) ?? (await cache.match("/"));
-  if (!cached) return network;
 
+  // Nothing cached: there is no shell to fall back to, so the network decides.
+  if (!cached) {
+    const res = await fetch(req);
+    if (res && res.ok) remember(event, cache, res);
+    return res;
+  }
+
+  const control = new AbortController();
+  const network = fetch(req, { signal: control.signal });
   const fresh = await new Promise((resolve) => {
     const timer = setTimeout(() => resolve(null), PAGE_TIMEOUT);
-    settled.then((res) => {
-      clearTimeout(timer);
-      resolve(res);
-    });
+    network.then(
+      (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      },
+      // A failure after the timeout is not an unhandled rejection here.
+      () => {
+        clearTimeout(timer);
+        resolve(null);
+      },
+    );
   });
-  return fresh ?? cached;
+
+  if (fresh) {
+    if (fresh.ok) remember(event, cache, fresh);
+    return fresh;
+  }
+
+  // Stalled or failed: hand over the cached shell and stop the request rather
+  // than leave it downloading a build this launch will never run.
+  control.abort();
+  return cached;
 }
 
 self.addEventListener("fetch", (event) => {
@@ -67,7 +96,7 @@ self.addEventListener("fetch", (event) => {
   // first launch loaded the old HTML, which pointed at the old bundle. Only a
   // failed request falls back to the cache, so the app still works offline.
   if (req.mode === "navigate" || req.destination === "document") {
-    event.respondWith(networkFirstPage(req));
+    event.respondWith(networkFirstPage(req, event));
     return;
   }
 
