@@ -1,0 +1,33 @@
+name: service worker
+
+on:
+  push:
+  pull_request:
+
+# A push to a pull request branch fires both events; let the newer run win.
+concurrency:
+  group: sw-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # The runner has no browser of its own; --with-deps pulls the libraries
+      # chromium needs too, which is the part that wants root here in a
+      # container.
+      - run: npx playwright install --with-deps chromium
+
+      # Builds dist/ and drives the worker through install, activate, offline,
+      # a stalled navigation and two publishes.
+      - run: npm run test:sw
