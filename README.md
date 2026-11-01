@@ -126,6 +126,7 @@ npm install
 npm run dev        # http://localhost:3000
 npm run typecheck
 npm run build      # static build in dist/
+npm run test:sw    # build, then drive the service worker through its lifecycle
 npm run icons      # regenerate the PWA icons
 npm run shots      # regenerate the screenshots in artifacts/ (dev server must be up)
 ```
@@ -133,6 +134,13 @@ npm run shots      # regenerate the screenshots in artifacts/ (dev server must b
 `npm run shots` drives the running game in a headless browser via Playwright and
 rewrites every image the top of this file embeds. It needs Playwright's browser
 once: `npx playwright install chromium`.
+
+`npm run test:sw` also needs that browser. It serves the built app over local
+HTTPS and takes the service worker through install, activate, an offline
+launch, a stalled navigation, a missing asset and two publishes, with nothing
+mocked. CI runs it on every push and pull request
+(`.github/workflows/service-worker.yml`), so a red job there is a real lifecycle
+failure rather than an environment quirk.
 
 The stage jumps from the 2D build are gone; to inspect a moment, use the dev
 hook in the console:
